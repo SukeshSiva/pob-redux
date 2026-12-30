@@ -13,7 +13,7 @@
 
   let picking = $state(false);
   let naming = $state<{ from: "character" | "open" | "blank"; name: string } | null>(null);
-  let renaming = $state<Plan | null>(null);
+  let renaming = $state.raw<Plan | null>(null);
   let draft = $state("");
   let clock = $state(Date.now());
   $effect(() => {
@@ -106,7 +106,7 @@
           {#each hub.state.characters as k (`${k.account}/${k.name}`)}
             <div class="row">
               <button class={["line", { on: k.name === c?.name }]} disabled={!!hub.busy} onclick={() => { picking = false; if (k.name !== c?.name) void hub.pick(k.name, k.account); }}><span>{k.name}</span><small>{k.ascendancy ?? k.className} · {k.level}</small></button>
-              <MoreMenu label={`Options for ${k.name}`} items={[{ label: "Take off this list", onclick: () => void hub.forget(k.name, k.account) }]} />
+              <MoreMenu align="end" label={`Options for ${k.name}`} items={[{ label: "Take off this list", onclick: () => void hub.forget(k.name, k.account) }]} />
             </div>
           {/each}
         {/if}
@@ -138,7 +138,7 @@
           <input class="input" bind:value={draft} {@attach focus} onblur={() => { const p = renaming; renaming = null; if (p) void hub.renamePlan(p, draft); }} onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") renaming = null; }} />
         {:else}
           <button class={["build", { on }]} disabled={!!hub.busy} onclick={() => open(p.path)}><b>{p.name}</b>{#if on && build.info?.unsaved}<small>Not saved yet</small>{/if}</button>
-          <MoreMenu label={`Options for ${p.name}`} items={[{ label: "Rename", onclick: () => { draft = p.name; renaming = p; } }, { label: "Remove", danger: true, disabled: on, onclick: () => void hub.removePlan(p) }]} />
+          <MoreMenu align="end" label={`Options for ${p.name}`} items={[{ label: "Rename", onclick: () => { draft = p.name; renaming = p; } }, { label: "Remove", danger: true, disabled: on, onclick: () => void hub.removePlan(p) }]} />
         {/if}
       </div>
     {:else}<p class="dim">No builds yet. Start one from your character and change whatever you like.</p>{/each}

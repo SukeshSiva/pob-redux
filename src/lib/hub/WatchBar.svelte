@@ -241,7 +241,13 @@
   .r {
     background: var(--bad);
   }
+  /* Beside your own builds, so it never takes a line of its own. */
   .full {
+    order: 1;
     margin-left: auto;
+  }
+  .group.app,
+  .tools {
+    order: 2;
   }
 </style>

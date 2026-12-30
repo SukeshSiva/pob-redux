@@ -142,7 +142,8 @@ export function kept(id: number, S: Scene): boolean {
 }
 /** What keeps its colour while a search greys the tree: the matches and the build's own nodes. */
 export function spotlit(S: Scene): { scene: Scene; ids: Set<number> } | null {
-  if (S.match.size === 0) return null;
+  // Greying the rest would take the heatmap away; there the ring on a match is enough.
+  if (S.match.size === 0 || isShare(S.heat)) return null;
   const ids = new Set([...S.match, ...S.alloc, ...S.granted.keys(), ...S.coinLit, ...(S.cmp ?? [])]);
   return { scene: { ...baseScene(S), unalloc: 1 }, ids };
 }

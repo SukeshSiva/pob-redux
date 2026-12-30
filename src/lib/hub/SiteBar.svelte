@@ -4,7 +4,7 @@
   import { sites, siteUrl, type Site } from "./sites.svelte";
 
   let menu = $state<{ x: number; y: number; site: Site } | null>(null);
-  let renaming = $state<Site | null>(null);
+  let renaming = $state.raw<Site | null>(null);
   let url = $state("");
   let name = $state("");
   const good = $derived(siteUrl(url));
