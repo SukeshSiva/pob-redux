@@ -7051,7 +7051,7 @@ M.gem_tooltip = function(p)
 			lines[#lines + 1] = l
 		end
 	end
-	-- The question a player has first: what do I need to have this. It goes right under the name.
+	-- The question a player has first: what do I need to have this. It goes right under the name's frame.
 	if uncut or gem.gemData and gemUtil.isLineageSupport(gem.gemData) then
 		local gd = gem.gemData
 		local need = gemUtil.gemReqLevel(gd.Tier, gd) or 1
@@ -7070,7 +7070,7 @@ M.gem_tooltip = function(p)
 		end
 		local at = 1
 		while at < #lines and lines[at].sep ~= true do at = at + 1 end
-		for n = #top, 1, -1 do table.insert(lines, at, top[n]) end
+		for n = #top, 1, -1 do table.insert(lines, math.min(at, #lines) + 1, top[n]) end
 	end
 	out.lines = lines
 	return out
