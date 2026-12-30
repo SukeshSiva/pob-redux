@@ -32,7 +32,7 @@
   "atlas_open": "열기",
   "atlas_cancel": "취소",
   "atlas_code_bad": "아틀라스 공유 코드가 아닙니다.",
-  "atlas_code_version": "이 코드는 더 새로운 버전의 PoB Redux에서 만들어졌습니다.",
+  "atlas_code_version": "이 코드는 더 새로운 버전의 PoB Exilodus에서 만들어졌습니다.",
   "atlas_code_game": "이 코드는 {game}용입니다. 열려면 게임을 전환하세요.",
   "atlas_code_patch": "패치 {patch}의 일부 패시브가 이 트리에 없어서 제외했습니다.",
   "atlas_more": "플랜 작업",

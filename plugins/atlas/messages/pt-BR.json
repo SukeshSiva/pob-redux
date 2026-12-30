@@ -33,7 +33,7 @@
   "atlas_open": "Abrir",
   "atlas_cancel": "Cancelar",
   "atlas_code_bad": "Este não é um código de compartilhamento do Atlas.",
-  "atlas_code_version": "Este código vem de uma versão mais nova do PoB Redux.",
+  "atlas_code_version": "Este código vem de uma versão mais nova do PoB Exilodus.",
   "atlas_code_game": "Este código é do {game}. Troque de jogo para abri-lo.",
   "atlas_code_patch": "Algumas passivas do patch {patch} não estão nesta árvore e foram deixadas de fora.",
   "atlas_more": "Ações do plano",

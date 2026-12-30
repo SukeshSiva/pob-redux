@@ -37,7 +37,7 @@
 
   $effect(() => {
     const name = build.info?.name;
-    win.setTitle(`${title}${name ? ` — ${name}` : ""} — PoB Redux`).catch(() => {});
+    win.setTitle(`${title}${name ? ` — ${name}` : ""} — PoB Exilodus`).catch(() => {});
   });
 
   $effect(() => {

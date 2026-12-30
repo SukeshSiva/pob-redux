@@ -32,7 +32,7 @@
   "atlas_open": "打开",
   "atlas_cancel": "取消",
   "atlas_code_bad": "这不是异界天赋分享码。",
-  "atlas_code_version": "此分享码来自更新版本的 PoB Redux。",
+  "atlas_code_version": "此分享码来自更新版本的 PoB Exilodus。",
   "atlas_code_game": "此分享码适用于 {game}。请切换游戏后打开。",
   "atlas_code_patch": "版本 {patch} 中的部分天赋不在此天赋树中，已略去。",
   "atlas_more": "方案操作",

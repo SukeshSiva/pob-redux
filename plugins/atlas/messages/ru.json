@@ -35,7 +35,7 @@
   "atlas_open": "Открыть",
   "atlas_cancel": "Отмена",
   "atlas_code_bad": "Это не код плана Атласа.",
-  "atlas_code_version": "Этот код создан в более новой версии PoB Redux.",
+  "atlas_code_version": "Этот код создан в более новой версии PoB Exilodus.",
   "atlas_code_game": "Этот код для {game}. Смените игру, чтобы открыть его.",
   "atlas_code_patch": "Некоторых пассивных умений из патча {patch} нет в этом древе. Они пропущены.",
   "atlas_more": "Действия с планом",

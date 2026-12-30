@@ -29,6 +29,8 @@ const API: &str = "https://api.pathofexile.com";
 /// GGG's API rules fix this format for every OAuth client.
 const UA: &str = concat!("OAuth pobredux/", env!("CARGO_PKG_VERSION"), " (contact: contact@pobredux.com)");
 const SECRET: &str = "ggg-oauth";
+/// The other accounts the user signed in with, to switch to without the browser.
+const OTHERS: &str = "ggg-oauth-others";
 const SIGN_IN_WAIT: Duration = Duration::from_secs(300);
 /// GGG ends a public client's sign-in seven days after the consent, however often the token is renewed.
 const SIGN_IN_LIFETIME: u64 = 7 * 24 * 60 * 60;
@@ -82,6 +84,7 @@ impl Session {
 struct Store {
     loaded: bool,
     session: Option<Session>,
+    others: Vec<Session>,
 }
 
 impl Store {
@@ -91,6 +94,25 @@ impl Store {
             Err(e) => log::warn!("ggg: the sign-in will not outlive this run: {e}"),
         }
         self.session = Some(session);
+    }
+
+    fn keep_others(&self, app: &AppHandle) {
+        let done = if self.others.is_empty() {
+            crate::ai::clear_secret(app, OTHERS)
+        } else {
+            serde_json::to_string(&self.others).map_err(|e| e.to_string()).and_then(|json| crate::ai::store_secret(app, OTHERS, &json))
+        };
+        if let Err(e) = done {
+            log::warn!("ggg: the other accounts will not outlive this run: {e}");
+        }
+    }
+
+    /// Makes `session` the active one and sets the one before it aside.
+    fn activate(&mut self, app: &AppHandle, session: Session) {
+        self.others.extend(self.session.take());
+        self.others.retain(|s| s.account != session.account);
+        self.set(app, session);
+        self.keep_others(app);
     }
 
     fn clear(&mut self, app: &AppHandle) {
@@ -113,6 +135,7 @@ impl GggState {
         let mut store = self.store.lock().await;
         if !store.loaded {
             store.session = saved(app);
+            store.others = saved_others(app).into_iter().filter(|s| s.ends_at > now()).collect();
             store.loaded = true;
         }
         store
@@ -138,7 +161,11 @@ fn saved(app: &AppHandle) -> Option<Session> {
 }
 
 pub(crate) fn secrets(app: &AppHandle) -> Vec<String> {
-    saved(app).map(|s| std::iter::once(s.access).chain(s.refresh).collect()).unwrap_or_default()
+    saved(app).into_iter().chain(saved_others(app)).flat_map(|s| std::iter::once(s.access).chain(s.refresh)).collect()
+}
+
+fn saved_others(app: &AppHandle) -> Vec<Session> {
+    crate::ai::stored_key(app, OTHERS).and_then(|json| serde_json::from_str(&json).ok()).unwrap_or_default()
 }
 
 fn now() -> u64 {
@@ -351,12 +378,12 @@ async fn answer(mut stream: TcpStream, csrf: &str) -> Option<Result<String, Stri
     let target = request.strip_prefix("GET ")?.split(' ').next()?;
     let outcome = callback(target, csrf);
     let (status, text) = match &outcome {
-        Some(Ok(_)) => ("200 OK", "Signed in. You can close this tab and go back to PoB Redux."),
-        Some(Err(_)) => ("200 OK", "The sign-in did not finish. Go back to PoB Redux and try again."),
+        Some(Ok(_)) => ("200 OK", "Signed in. You can close this tab and go back to PoB Exilodus."),
+        Some(Err(_)) => ("200 OK", "The sign-in did not finish. Go back to PoB Exilodus and try again."),
         None => ("404 Not Found", "Not found."),
     };
     let body = format!(
-        "<!doctype html><meta charset=\"utf-8\"><title>PoB Redux</title>\
+        "<!doctype html><meta charset=\"utf-8\"><title>PoB Exilodus</title>\
          <body style=\"margin:0;height:100vh;display:grid;place-items:center;background:#111;color:#ddd;font:15px system-ui,sans-serif\"><p>{text}</p>"
     );
     let reply = format!(
@@ -443,9 +470,30 @@ pub async fn ggg_sign_in(app: AppHandle, state: State<'_, GggState>) -> Result<O
     })?;
     let session = Session::new(tokens, None);
     let account = Account::from(&session);
-    state.store(&app).await.set(&app, session);
+    state.store(&app).await.activate(&app, session);
     crate::community::forget(&app).await;
     Ok(Some(account))
+}
+
+/// Every account that is signed in, the active one first.
+#[tauri::command]
+pub async fn ggg_accounts(app: AppHandle, state: State<'_, GggState>) -> Result<Vec<Account>, String> {
+    let store = state.store(&app).await;
+    Ok(store.session.iter().chain(&store.others).map(Account::from).collect())
+}
+
+#[tauri::command]
+pub async fn ggg_switch(app: AppHandle, state: State<'_, GggState>, name: String) -> Result<Option<Account>, String> {
+    {
+        let mut store = state.store(&app).await;
+        if store.session.as_ref().is_none_or(|s| s.account != name) {
+            let at = store.others.iter().position(|s| s.account == name).ok_or(SIGNED_OUT)?;
+            let session = store.others.remove(at);
+            store.activate(&app, session);
+        }
+    }
+    crate::community::forget(&app).await;
+    Ok(state.store(&app).await.session.as_ref().map(Account::from))
 }
 
 #[tauri::command]

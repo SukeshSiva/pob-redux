@@ -32,7 +32,7 @@
   "atlas_open": "開く",
   "atlas_cancel": "キャンセル",
   "atlas_code_bad": "アトラスの共有コードではありません。",
-  "atlas_code_version": "このコードは新しいバージョンの PoB Redux で作成されています。",
+  "atlas_code_version": "このコードは新しいバージョンの PoB Exilodus で作成されています。",
   "atlas_code_game": "このコードは {game} 用です。開くにはゲームを切り替えてください。",
   "atlas_code_patch": "パッチ {patch} の一部のパッシブはこのツリーに存在しないため、除外しました。",
   "atlas_more": "プランの操作",

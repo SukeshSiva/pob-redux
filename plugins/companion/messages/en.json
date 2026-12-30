@@ -12,7 +12,7 @@
   "companion_code_alt": "QR code for the phone address",
   "companion_warn_http": "The connection is not encrypted. Anyone who can read this network's traffic can see the build and the code.",
   "companion_warn_public": "Windows marks this network as Public. Start the companion only on a network you trust.",
-  "companion_firewall": "If Windows asks whether to allow PoB Redux on networks, allow private networks only.",
+  "companion_firewall": "If Windows asks whether to allow PoB Exilodus on networks, allow private networks only.",
   "companion_home_screen": "Scanning the code pairs the phone. Add the page to its home screen to open it later without the code, while the server runs.",
   "companion_warn_moved": "This PC has a new address, so paired phones need to scan the code again.",
   "companion_paired": "Paired phones",

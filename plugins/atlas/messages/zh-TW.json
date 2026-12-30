@@ -32,7 +32,7 @@
   "atlas_open": "開啟",
   "atlas_cancel": "取消",
   "atlas_code_bad": "這不是輿圖分享碼。",
-  "atlas_code_version": "此分享碼來自較新版本的 PoB Redux。",
+  "atlas_code_version": "此分享碼來自較新版本的 PoB Exilodus。",
   "atlas_code_game": "此分享碼適用於 {game}。請切換遊戲後開啟。",
   "atlas_code_patch": "版本 {patch} 中的部分天賦不在此天賦樹中，已略過。",
   "atlas_more": "方案操作",

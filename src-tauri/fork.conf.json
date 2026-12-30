@@ -1,0 +1,10 @@
+{
+  "productName": "PoB Exilodus",
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/SukeshSiva/pob-redux/releases/latest/download/latest.json"
+      ]
+    }
+  }
+}

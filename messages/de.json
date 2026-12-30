@@ -253,7 +253,7 @@
   "voice_privacy": "Sprache wird auf diesem Computer in Text umgewandelt. Die Aufnahme wird nicht gespeichert und verlässt diesen Computer nicht.",
   "tradewin_title": "Handelsseite",
   "tradewin_enable": "Handelssuchen in der App öffnen",
-  "tradewin_enable_hint": "Suchen aus dem Händler, „Ähnliches kaufen“ und der Suche nach Zeitlosen Juwelen öffnen sich in einem PoB Redux-Fenster mit der Handelsseite von pathofexile.com. Melden Sie sich dort einmal an, um „Zum Versteck reisen“ zu nutzen. Ihre Anmeldung bleibt in diesem Fenster und wird von der App nie ausgelesen.",
+  "tradewin_enable_hint": "Suchen aus dem Händler, „Ähnliches kaufen“ und der Suche nach Zeitlosen Juwelen öffnen sich in einem PoB Exilodus-Fenster mit der Handelsseite von pathofexile.com. Melden Sie sich dort einmal an, um „Zum Versteck reisen“ zu nutzen. Ihre Anmeldung bleibt in diesem Fenster und wird von der App nie ausgelesen.",
   "chat_voice_start": "Nachricht sprechen",
   "chat_voice_stop": "Stoppen und Sprache in Text umwandeln (Esc bricht ab)",
   "chat_voice_working": "Sprache wird in Text umgewandelt…",
@@ -312,7 +312,7 @@
   "boot_pob_dir": "PoB-Programmverzeichnis:",
   "boot_pob_dir_missing": "(nicht gefunden)",
   "boot_run_sync": "Path of Building mit diesem Befehl bereitstellen, dann neu starten:",
-  "boot_reinstall": "Installieren Sie PoB Redux neu, um die Path of Building-Dateien wiederherzustellen, und starten Sie die App dann erneut.",
+  "boot_reinstall": "Installieren Sie PoB Exilodus neu, um die Path of Building-Dateien wiederherzustellen, und starten Sie die App dann erneut.",
 
   "welcome_title": "Willkommen",
   "welcome_question": "Für welches Spiel bauen Sie?",
@@ -2856,7 +2856,7 @@
 
   "app_safe_mode": "Abgesicherter Modus: Der letzte Build wurde nicht wieder geöffnet",
   "app_recover_title": "Letzten Build wieder öffnen?",
-  "app_recover_message": "PoB Redux wurde unerwartet beendet, während {build} geöffnet war. Stürzt die App beim erneuten Öffnen wieder ab, wählen Sie Leer starten; der Build wird dann als wiederhergestellte Kopie in Ihrem Build-Ordner gespeichert.",
+  "app_recover_message": "PoB Exilodus wurde unerwartet beendet, während {build} geöffnet war. Stürzt die App beim erneuten Öffnen wieder ab, wählen Sie Leer starten; der Build wird dann als wiederhergestellte Kopie in Ihrem Build-Ordner gespeichert.",
   "app_recover_build_fallback": "ein Build",
   "app_reopen_failed": "{build} konnte nicht erneut geöffnet werden. {reason}",
   "app_recover_ok": "Wieder öffnen",

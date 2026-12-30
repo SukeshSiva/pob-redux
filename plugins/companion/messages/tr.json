@@ -12,7 +12,7 @@
   "companion_code_alt": "Telefonun bağlanacağı adresin QR kodu",
   "companion_warn_http": "Bağlantı şifreli değil. Bu ağın trafiğini okuyabilen herkes build'i ve kodu görebilir.",
   "companion_warn_public": "Windows bu ağı Ortak olarak işaretlemiş. Telefon bağlantısını yalnızca güvendiğiniz bir ağda başlatın.",
-  "companion_firewall": "Windows, PoB Redux için ağ erişimine izin verilip verilmeyeceğini sorarsa yalnızca özel ağlara izin verin.",
+  "companion_firewall": "Windows, PoB Exilodus için ağ erişimine izin verilip verilmeyeceğini sorarsa yalnızca özel ağlara izin verin.",
   "companion_home_screen": "Kodu taramak telefonu eşleştirir. Sayfayı telefonun ana ekranına ekleyerek sunucu çalıştığı sürece daha sonra kod olmadan açabilirsiniz.",
   "companion_warn_moved": "Bu bilgisayarın adresi değişti. Eşleştirilmiş telefonların kodu yeniden taraması gerekiyor.",
   "companion_paired": "Eşleştirilmiş telefonlar",

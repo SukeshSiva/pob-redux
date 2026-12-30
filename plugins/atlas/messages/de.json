@@ -33,7 +33,7 @@
   "atlas_open": "Öffnen",
   "atlas_cancel": "Abbrechen",
   "atlas_code_bad": "Das ist kein Atlas-Freigabecode.",
-  "atlas_code_version": "Dieser Code stammt aus einer neueren Version von PoB Redux.",
+  "atlas_code_version": "Dieser Code stammt aus einer neueren Version von PoB Exilodus.",
   "atlas_code_game": "Dieser Code ist für {game}. Wechseln Sie das Spiel, um ihn zu öffnen.",
   "atlas_code_patch": "Einige Passivpunkte aus Patch {patch} gibt es in diesem Baum nicht. Sie wurden weggelassen.",
   "atlas_more": "Planaktionen",

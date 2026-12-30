@@ -61,7 +61,7 @@ fn available() -> bool {
 }
 
 fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
-    let (show, quit) = LABELS.lock().unwrap().clone().unwrap_or_else(|| ("Show PoB Redux".into(), "Quit".into()));
+    let (show, quit) = LABELS.lock().unwrap().clone().unwrap_or_else(|| ("Show PoB Exilodus".into(), "Quit".into()));
     let show = MenuItemBuilder::with_id("show", show).build(app)?;
     let quit = MenuItemBuilder::with_id("quit", quit).build(app)?;
     MenuBuilder::new(app).items(&[&show, &quit]).build()

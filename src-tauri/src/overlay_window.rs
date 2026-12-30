@@ -125,8 +125,8 @@ fn default_size(kind: &str) -> (f64, f64, f64, f64) {
 
 fn title_for(kind: &str) -> &'static str {
     match kind {
-        "gear" => "PoB Redux — Gear Overlay",
-        _ => "PoB Redux — Skills Overlay",
+        "gear" => "PoB Exilodus — Gear Overlay",
+        _ => "PoB Exilodus — Skills Overlay",
     }
 }
 

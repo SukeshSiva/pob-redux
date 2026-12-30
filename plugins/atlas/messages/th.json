@@ -32,7 +32,7 @@
   "atlas_open": "เปิด",
   "atlas_cancel": "ยกเลิก",
   "atlas_code_bad": "นี่ไม่ใช่รหัสแชร์แอตลาส",
-  "atlas_code_version": "รหัสนี้มาจาก PoB Redux รุ่นที่ใหม่กว่า",
+  "atlas_code_version": "รหัสนี้มาจาก PoB Exilodus รุ่นที่ใหม่กว่า",
   "atlas_code_game": "รหัสนี้ใช้กับ {game} สลับเกมเพื่อเปิด",
   "atlas_code_patch": "พาสซีฟบางส่วนจากแพตช์ {patch} ไม่มีในตารางนี้ จึงถูกตัดออก",
   "atlas_more": "ตัวเลือกแผน",
