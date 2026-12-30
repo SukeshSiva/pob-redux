@@ -56,9 +56,9 @@
           <select class="select sm" aria-label="How to split the builds" title="Every build is split the same way, whatever parts its author made" value={hub.steps} onchange={(e) => hub.setSteps(e.currentTarget.value as StepMode)}>
             {#each Object.entries(STEPS) as [key, s] (key)}<option value={key}>{s.name}</option>{/each}
           </select>
-          <button class={["stone", { on: hub.level === my }]} aria-pressed={hub.level === my} title="Every build cut down to the level yours is" onclick={() => hub.setLevel(my)}>My level ({my})</button>
+          <button class={["stone", { on: hub.atMine }]} aria-pressed={hub.atMine} title="Every build cut down to the level yours is" onclick={() => hub.followMine(my)}>My level ({my})</button>
           {#each STEPS[hub.steps].stones as s (s.name)}
-            <button class={["stone", { on: hub.level === s.level }]} aria-pressed={hub.level === s.level} title={s.level === null ? "Each build as it ends up" : `At level ${s.level}`} onclick={() => hub.setLevel(s.level)}>{s.name}</button>
+            <button class={["stone", { on: !hub.atMine && hub.level === s.level }]} aria-pressed={!hub.atMine && hub.level === s.level} title={s.level === null ? "Each build as it ends up" : `At level ${s.level}`} onclick={() => hub.setLevel(s.level)}>{s.name}</button>
           {/each}
         </div>
         {#if view !== "items"}
@@ -136,7 +136,7 @@
     gap: 6px 14px;
   }
   .steps {
-    flex: 1 1 100%;
+    flex: 0 1 auto;
     display: flex;
     flex-wrap: wrap;
     align-items: center;

@@ -15,6 +15,7 @@
   import { hub } from "$lib/hub/hub.svelte";
   import MoreMenu from "$lib/components/MoreMenu.svelte";
   import SiteBar from "$lib/hub/SiteBar.svelte";
+  import { sites } from "$lib/hub/sites.svelte";
   import { readLayoutCode } from "$lib/layout-code";
   import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
   import { viewShown, viewUsable } from "$lib/state/plugins.svelte";
@@ -239,7 +240,7 @@
   const tabs = $derived(tabList());
   // Everything else PoB can do waits under More, so the bar holds only what the plan needs.
   const MAIN: ViewId[] = ["overview", "watch", "tree", "skills", "items"];
-  const shownTabs = $derived(tabs.filter((t) => (MAIN.includes(t.id) && !ui.hiddenTabs.includes(t.id)) || (build.view === t.id && !appOptions.open)));
+  const shownTabs = $derived(tabs.filter((t) => (MAIN.includes(t.id) && !ui.hiddenTabs.includes(t.id)) || (build.view === t.id && !appOptions.open && !sites.open)));
   const moreItems = $derived<MenuItem[]>([
     ...tabs.filter((t) => !MAIN.includes(t.id) && viewUsable(t.id)).map((t) => ({ label: t.label, onclick: () => openView(t.id) })),
     { label: "Open or share a build file", separator: true, onclick: () => openView("import") },
@@ -466,8 +467,8 @@
       {#each shownTabs as t (t.id)}
         <button
           role="tab"
-          class={["tab", { active: build.view === t.id && !appOptions.open, torn: tabWindows.isTorn(t.id), pulling: pulling === t.id }]}
-          aria-selected={build.view === t.id && !appOptions.open}
+          class={["tab", { active: build.view === t.id && !appOptions.open && !sites.open, torn: tabWindows.isTorn(t.id), pulling: pulling === t.id }]}
+          aria-selected={build.view === t.id && !appOptions.open && !sites.open}
           disabled={!viewUsable(t.id)}
           onclick={() => {
             if (tore) tore = false;

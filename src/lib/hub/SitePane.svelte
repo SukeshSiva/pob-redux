@@ -2,6 +2,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { onMount } from "svelte";
+  import { isMaxrollGuideLink, isMobalyticsLink } from "$lib/engine.svelte";
   import Icon from "$lib/components/Icon.svelte";
   import { hub } from "./hub.svelte";
   import { sites, siteUrl } from "./sites.svelte";
@@ -9,7 +10,7 @@
   let hole = $state<HTMLDivElement | null>(null);
   let note = $state<string | null>(null);
   const site = $derived(sites.open);
-  const build = $derived(/^https:\/\/(?:www\.)?(?:mobalytics\.gg|maxroll\.gg|pobb\.in|poe\.ninja\/.*\/character)/.test(sites.page));
+  const build = $derived(isMobalyticsLink(sites.page) || isMaxrollGuideLink(sites.page) || /^https:\/\/(?:pobb\.in\/[\w-]{6,}|poe\.ninja\/poe2\/pob\/\w+)/.test(sites.page));
 
   const area = () => {
     const r = hole!.getBoundingClientRect();
@@ -77,7 +78,7 @@
 <style>
   .pane {
     position: absolute;
-    z-index: 40;
+    z-index: 30;
     inset: 0;
     display: flex;
     flex-direction: column;

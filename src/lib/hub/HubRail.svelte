@@ -27,6 +27,10 @@
   });
 
   $effect(() => {
+    const level = build.info?.level;
+    if (hub.atMine && level && hub.level !== level) hub.followMine(level);
+  });
+  $effect(() => {
     const version = build.tree?.treeVersion;
     if (version && hub.model?.version !== version) void loadTree(version).then((t) => (hub.model = t.model), () => {});
   });

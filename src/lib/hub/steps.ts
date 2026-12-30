@@ -20,9 +20,9 @@ export const STEPS: Record<StepMode, { name: string; stones: StepStone[] }> = {
   maps: { name: "Maps", stones: [{ name: "Tier 1-5", level: 70 }, { name: "Tier 6-10", level: 78 }, { name: "Tier 11-15", level: 85 }, END] },
 };
 
-/** Passive points at a level: one per level, and the campaign's quest points spread over its length. */
-const QUEST_POINTS = 24;
-export const pointsAt = (level: number) => level - 1 + Math.round(QUEST_POINTS * Math.min(1, level / 60));
+/** Levels by which Path of Building counts another act's 4 quest points as earned. */
+const QUESTS = [16, 33, 46, 54, 61, 65];
+export const pointsAt = (level: number) => level - 1 + QUESTS.filter((l) => l <= level).length * 4;
 /** Ascendancy points at the level most players finish each trial. */
 export const ascendancyAt = (level: number) => [22, 38, 65, 75].filter((l) => l <= level).length * 2;
 

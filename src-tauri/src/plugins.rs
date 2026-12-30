@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::{Duration, Instant};
 
 use pobredux_plugin_api as api;
@@ -374,28 +374,45 @@ struct Aside {
     used: Instant,
 }
 
-static ASIDE: Mutex<Option<Aside>> = Mutex::new(None);
+struct AsideSlot {
+    lent: bool,
+    kept: Option<Aside>,
+}
+
+static ASIDE: Mutex<AsideSlot> = Mutex::new(AsideSlot { lent: false, kept: None });
+static ASIDE_BACK: Condvar = Condvar::new();
 const ASIDE_IDLE: Duration = Duration::from_secs(20);
 
+fn aside_slot() -> MutexGuard<'static, AsideSlot> {
+    ASIDE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The engine is lent to one caller at a time and handed back when this is dropped.
 struct AsideHost<'a> {
     host: &'a PluginHost,
-    held: MutexGuard<'static, Option<Aside>>,
+    lent: Option<Aside>,
 }
 
 impl AsideHost<'_> {
     fn new(host: &PluginHost) -> Result<AsideHost<'_>, String> {
-        let mut held = ASIDE.lock().unwrap_or_else(|e| e.into_inner());
+        let kept = {
+            let mut slot = ASIDE_BACK.wait_while(aside_slot(), |s| s.lent).unwrap_or_else(|e| e.into_inner());
+            slot.lent = true;
+            slot.kept.take()
+        };
+        let mut aside = AsideHost { host, lent: None };
         let (_, _, pool, root) = host.app.state::<crate::AppState>().runtime();
-        let usable = held.as_ref().is_some_and(|a| a.root == root && a.engine.status().state == pob_engine::EngineState::Ready);
-        if !usable {
-            if let Some(old) = held.take() {
-                old.engine.shutdown();
+        aside.lent = match kept {
+            Some(a) if a.root == root && a.engine.status().state == pob_engine::EngineState::Ready => Some(a),
+            old => {
+                if let Some(old) = old {
+                    old.engine.shutdown();
+                }
+                let engine = pool.spare();
+                engine.wait_ready().map_err(|e| e.to_string())?;
+                Some(Aside { engine, root, used: Instant::now() })
             }
-            let engine = pool.spare();
-            engine.wait_ready().map_err(|e| e.to_string())?;
-            *held = Some(Aside { engine, root, used: Instant::now() });
-        }
-        let aside = AsideHost { host, held };
+        };
         api::Host::engine(&aside, "new_build", serde_json::json!({}))?;
         Ok(aside)
     }
@@ -403,15 +420,17 @@ impl AsideHost<'_> {
 
 impl Drop for AsideHost<'_> {
     fn drop(&mut self) {
-        if let Some(a) = self.held.as_mut() {
-            a.used = Instant::now();
+        {
+            let mut slot = aside_slot();
+            slot.lent = false;
+            slot.kept = self.lent.take().map(|a| Aside { used: Instant::now(), ..a });
         }
+        ASIDE_BACK.notify_one();
         std::thread::spawn(|| {
             std::thread::sleep(ASIDE_IDLE + Duration::from_secs(1));
-            // Taken by someone else means in use, and that use starts a wait of its own.
-            let Ok(mut held) = ASIDE.try_lock() else { return };
-            if held.as_ref().is_some_and(|a| a.used.elapsed() >= ASIDE_IDLE) {
-                if let Some(a) = held.take() {
+            let mut slot = aside_slot();
+            if slot.kept.as_ref().is_some_and(|a| a.used.elapsed() >= ASIDE_IDLE) {
+                if let Some(a) = slot.kept.take() {
                     a.engine.shutdown();
                     crate::request_heap_reclaim();
                 }
@@ -425,7 +444,7 @@ impl api::Host for AsideHost<'_> {
         self.host.game()
     }
     fn engine(&self, method: &str, params: Value) -> Result<Value, String> {
-        let engine = &self.held.as_ref().ok_or("the spare engine is gone")?.engine;
+        let engine = &self.lent.as_ref().ok_or("the spare engine is gone")?.engine;
         engine.call(method, params).map(|o| o.result).map_err(|e| e.to_string())
     }
     fn dir(&self, dir: api::Dir) -> Result<PathBuf, String> {

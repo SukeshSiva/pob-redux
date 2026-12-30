@@ -10,7 +10,7 @@ import { ggg } from "$lib/state/ggg.svelte";
 import { stripPobText } from "$lib/pobtext";
 import type { ShareHeat } from "$lib/tree/scene";
 import type { TreeModel } from "$lib/tree/model";
-import { stepped, STEPS, type StepMode } from "./steps";
+import { ascendancyAt, pointsAt, stepped, STEPS, type StepMode } from "./steps";
 import { blendSkills, countNodes, heatAt, heatShare, nodeShare, type Snapshot } from "./levels";
 import { find, fromCommunity, type Found } from "./links";
 import { candidates, curate, GUIDES, type Candidate } from "./curate";
@@ -120,7 +120,8 @@ class Hub {
       if (saved.steps in STEPS) this.steps = saved.steps;
       this.markMine = saved.markMine === true;
       this.markNext = saved.markNext === true;
-      if (typeof saved.level === "number") this.level = saved.level;
+      this.atMine = saved.atMine === true;
+      if (typeof saved.level === "number") this.level = this.stone(saved.level);
       if (saved.look === "counts") this.look = saved.look;
       if (Array.isArray(saved.suggested)) this.suggested = saved.suggested;
       if (typeof saved.stars === "boolean") this.stars = saved.stars;
@@ -128,7 +129,7 @@ class Hub {
   }
 
   private keep() {
-    localStorage.setItem(KEY, JSON.stringify({ watch: this.watch, mine: this.mine, advanced: this.advanced, level: this.level, steps: this.steps, markMine: this.markMine, markNext: this.markNext, look: this.look, stars: this.stars, suggested: this.suggested }));
+    localStorage.setItem(KEY, JSON.stringify({ watch: this.watch, mine: this.mine, advanced: this.advanced, level: this.level, atMine: this.atMine, steps: this.steps, markMine: this.markMine, markNext: this.markNext, look: this.look, stars: this.stars, suggested: this.suggested }));
   }
   setWatch(on: boolean) {
     this.watch = on;
@@ -150,11 +151,14 @@ class Hub {
     this.look = look;
     this.keep();
   }
+  private stone(level: number) {
+    const { stones } = STEPS[this.steps];
+    return (stones.find((s) => s.level !== null && s.level >= level) ?? stones.at(-1)!).level;
+  }
   /** Another way of splitting keeps the closest point of the game. */
   setSteps(steps: StepMode) {
     this.steps = steps;
-    const [old, stones] = [this.level, STEPS[steps].stones];
-    if (old !== null) this.level = (stones.find((s) => s.level !== null && s.level >= old) ?? stones.at(-1)!).level;
+    if (this.level !== null && !this.atMine) this.level = this.stone(this.level);
     this.keep();
   }
   setMark(which: "mine" | "next", on: boolean) {
@@ -166,7 +170,15 @@ class Hub {
     const tree = this.model?.version === r.treeVersion ? this.model : null;
     return stepped(r, this.level, { nodes: tree?.nodes ?? null, gemLevel: (name) => this.facts[name]?.level });
   }
+  /** The level of the open build, followed as it changes. */
+  atMine = $state(false);
+  followMine(level: number) {
+    this.atMine = true;
+    this.level = level;
+    this.keep();
+  }
   setLevel(level: number | null) {
+    this.atMine = false;
     this.level = level;
     this.keep();
   }
@@ -218,6 +230,13 @@ class Hub {
 
   /** PoB calls a class without an ascendancy "None". */
   readonly ascendancy = $derived([build.info?.ascendClassName, this.character?.ascendancy].find((a) => a && a !== "None") ?? null);
+  /** Points the open build can still spend at its own level; below zero when it spends more than that level gives. */
+  readonly spare = $derived.by(() => {
+    const [pts, level] = [build.info?.points, build.info?.level];
+    if (!pts || !level) return null;
+    const extra = pts.max - pointsAt(100);
+    return { main: pointsAt(level) + extra - pts.used, ascendancy: Math.max(0, Math.min(pts.ascMax, ascendancyAt(level)) - pts.ascUsed) };
+  });
   readonly owner = $derived(this.character ? fileName(this.character.name) : null);
   readonly myPlans = $derived(this.plans.filter((p) => (p.owner === null || p.owner === this.owner) && !p.name.endsWith(ENHANCED)));
   readonly file = $derived(build.info?.file ?? null);

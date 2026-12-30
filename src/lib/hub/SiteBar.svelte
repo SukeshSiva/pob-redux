@@ -22,6 +22,11 @@
     renaming = null;
     url = name = "";
   }
+  // The menu is gone by the time an option runs, so the options hold on to their site.
+  const options = (site: Site) => [
+    { label: "Rename", onclick: () => { renaming = site; name = site.name; } },
+    { label: "Remove", danger: true, onclick: () => sites.remove(site) },
+  ];
 </script>
 
 <div class="sites" role="group" aria-label="Websites">
@@ -39,8 +44,7 @@
   {/if}
 </div>
 {#if menu}
-  {const at = $derived(menu)}
-  <ContextMenu label={at.site.name} x={at.x} y={at.y} items={[{ label: "Rename", onclick: () => { renaming = at.site; name = at.site.name; } }, { label: "Remove", danger: true, onclick: () => sites.remove(at.site) }]} onclose={() => (menu = null)} />
+  <ContextMenu label={menu.site.name} x={menu.x} y={menu.y} items={options(menu.site)} onclose={() => (menu = null)} />
 {/if}
 
 <style>

@@ -137,10 +137,8 @@ class Enhance {
     if (!build.tree) return;
     const { model } = await loadTree(build.tree.treeVersion);
     for (let n = 0; n < 12 && !this.stopped; n++) {
-      const pts = build.info?.points;
-      if (!pts) return;
-      const left = pts.max - pts.used;
-      const ascLeft = pts.ascMax - pts.ascUsed;
+      if (!hub.spare) return;
+      const { main: left, ascendancy: ascLeft } = hub.spare;
       if (left <= 0 && ascLeft <= 0) return;
       this.step = `Spending spare points (${Math.max(0, left)} left)`;
       const pick = (await rankNext(model, 24)).find((p) => p.path.length <= (model.nodes.get(p.id)?.asc ? ascLeft : left) && (p.damage ?? 0) + (p.defence ?? 0) > 0.002);

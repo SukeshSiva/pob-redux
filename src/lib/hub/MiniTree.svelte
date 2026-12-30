@@ -6,7 +6,7 @@
   import { DrawList, cssColor } from "$lib/tree/gl";
   import { convertFileSrc } from "@tauri-apps/api/core";
   import { loadTree, type LoadedTree } from "$lib/tree/load";
-  import { weather } from "$lib/tree/scene";
+  import { glPut, weather } from "$lib/tree/scene";
   import { hub } from "./hub.svelte";
   import { withAscendancyOnHub } from "$lib/tree/model";
 
@@ -47,6 +47,12 @@
     const [edges, nodes] = [new DrawList(), new DrawList()];
     const [plain, lit]: [number[], number[]] = [[], []];
     graph.edges.forEach((e, i) => (taken.has(e.a) && taken.has(e.b) ? lit : plain).push(i));
+    const art = edges.layer();
+    const cls = model.classes.find((c) => c.name === build.info?.className);
+    if (cls?.bg && tree!.assets) {
+      glPut(tree!.assets, art, (cls.hubAsc && cls.ascendancies.find((a) => a.name === asc)?.bg) || cls.bg, cls.bgX, cls.bgY, cls.bgHalf, cls.bgHalf);
+      glPut(tree!.assets, art, "BGTree", cls.bgX, cls.bgY, cls.ringHalf, cls.ringHalf);
+    }
     const l = edges.layer();
     l.edges(plain, [{ color: cssColor(LINE.Normal.inner), w: 5, min: 0.6 }]);
     for (const i of lit) l.edges([i], [{ color: own(Math.min(share(graph!.edges[i]!.a), share(graph!.edges[i]!.b))), w: 16, min: 1.8 }]);

@@ -23,12 +23,12 @@
     ["Lightning", "LightningResist", "--c-lightning"],
     ["Chaos", "ChaosResist", "--c-chaos"],
   ] as const);
-  const pts = $derived(build.info?.points);
+  const spare = $derived(hub.spare);
   const todo = $derived.by(() => {
     const out: { text: string; view: "tree" | "skills" | "items" }[] = [];
-    if (!pts) return out;
-    if (pts.max > pts.used) out.push({ text: `${pts.max - pts.used} passive points to spend`, view: "tree" });
-    if (pts.ascMax > pts.ascUsed) out.push({ text: `${pts.ascMax - pts.ascUsed} ascendancy points to spend`, view: "tree" });
+    if (!spare) return out;
+    if (spare.main > 0) out.push({ text: `${spare.main} passive ${spare.main === 1 ? "point" : "points"} to spend`, view: "tree" });
+    if (spare.ascendancy) out.push({ text: `${spare.ascendancy} ascendancy points to spend`, view: "tree" });
     const low = resists.filter(([, k]) => k !== "ChaosResist" && data.n(k) < 75);
     if (low.length) out.push({ text: `${low.map(([l, k]) => `${l} ${n(data.n(k))}%`).join(", ")} is under the 75% cap`, view: "items" });
     const main = groups.find((g) => g.isMainSkill);
@@ -48,8 +48,8 @@
   </header>
 
   <div class="stats">
-    <div class="stat big"><small>{data.headline.label}</small><b class="num">{n(data.headline.value)}</b></div>
-    <div class="stat big"><small>Toughness (EHP)</small><b class="num">{n(data.n("TotalEHP"))}</b></div>
+    <div class="stat big"><small title={data.headline.label}>Damage</small><b class="num">{n(data.headline.value)}</b></div>
+    <div class="stat big"><small title="Effective hit pool: how much damage it takes to kill you">Toughness</small><b class="num">{n(data.n("TotalEHP"))}</b></div>
     <div class="stat"><small>Life</small><b class="num">{n(data.n("Life"))}</b></div>
     <div class="stat"><small>Energy shield</small><b class="num">{n(data.n("EnergyShield"))}</b></div>
     <div class="stat"><small>Mana</small><b class="num">{n(data.n("Mana"))}</b></div>

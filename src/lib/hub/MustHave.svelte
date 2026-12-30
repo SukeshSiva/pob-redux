@@ -13,7 +13,7 @@
   const my = $derived(build.info?.level ?? 1);
   const stones = $derived(STEPS[hub.steps].stones);
   const here = $derived(stones.find((b) => b.level !== null && b.level >= my) ?? stones.at(-1)!);
-  const parts = $derived((now ? [here] : hub.level === null ? stones : [stones.find((s) => s.level === hub.level) ?? { name: `Level ${hub.level}`, level: hub.level }]).map((b) => ({ ...b, ...mustHaves(builds, b.level) })).filter((p) => p.items.length));
+  const parts = $derived((now ? [{ name: `Level ${my}`, level: my }] : hub.level === null ? stones : [stones.find((s) => s.level === hub.level) ?? { name: `Level ${hub.level}`, level: hub.level }]).map((b) => ({ ...b, ...mustHaves(builds, b.level) })).filter((p) => p.items.length));
 
   let mine = $state.raw<ItemInfo[]>([]);
   $effect(() => {

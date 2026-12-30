@@ -14,9 +14,7 @@
   let copying = $state<string | null>(null);
   let history = $state(false);
   const locked = $derived(!!enhance.step);
-  const pts = $derived(build.info?.points);
-  const left = $derived(pts ? pts.max - pts.used : 0);
-  const ascLeft = $derived(pts ? pts.ascMax - pts.ascUsed : 0);
+  const spare = $derived(hub.spare);
   const last = $derived(hub.changes[0] ?? null);
   const big = (v: number | undefined) => formatNumber(v ?? 0, { maximumFractionDigits: 0 });
   /** Against the character as last read from the game. */
@@ -113,7 +111,7 @@
     {:else if build.view === "items"}<MyGear />
     {:else}
       <h4>Best passives to take next</h4>
-      {#if pts}<p class={["pts num", { over: left < 0 || ascLeft < 0 }]}>{left < 0 ? `${-left} points too many for level ${build.info?.level}` : `${left} points to spend`}{#if ascLeft}, {ascLeft < 0 ? `${-ascLeft} ascendancy points too many` : `${ascLeft} ascendancy points`}{/if}</p>{/if}
+      {#if spare}<p class={["pts num", { over: spare.main < 0 }]}>{spare.main < 0 ? `${-spare.main} more ${spare.main === -1 ? "point" : "points"} than level ${build.info?.level} usually gives` : `${spare.main} ${spare.main === 1 ? "point" : "points"} to spend at level ${build.info?.level}`}{#if spare.ascendancy}, {spare.ascendancy} ascendancy points{/if}</p>{/if}
       <NextPicks />
       {#if build.view === "tree"}<p class="dim">Click any passive on the tree to take it, click it again to give it back.</p>{/if}
     {/if}

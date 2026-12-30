@@ -130,6 +130,7 @@ describe("stepping stones", () => {
   });
   test("points grow with the level", () => {
     expect(pointsAt(1)).toBe(0);
+    expect(pointsAt(50)).toBe(61);
     expect(pointsAt(100)).toBe(123);
   });
 });
