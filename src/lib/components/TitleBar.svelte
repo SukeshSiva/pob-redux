@@ -12,6 +12,9 @@
   import type { MenuItem } from "$lib/components/MoreMenu.svelte";
   import { goTo, sidebarWindow, tabList, tabs as tabWindows, tearable } from "$lib/state/tabs.svelte";
   import { layout } from "$lib/state/layout.svelte";
+  import { hub } from "$lib/hub/hub.svelte";
+  import MoreMenu from "$lib/components/MoreMenu.svelte";
+  import SiteBar from "$lib/hub/SiteBar.svelte";
   import { readLayoutCode } from "$lib/layout-code";
   import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
   import { viewShown, viewUsable } from "$lib/state/plugins.svelte";
@@ -234,7 +237,14 @@
 
   const pageOpen = (id: string) => !onBuilds && !appOptions.open && !layout.fallback && layout.page?.id === id;
   const tabs = $derived(tabList());
-  const shownTabs = $derived(tabs.filter((t) => !ui.hiddenTabs.includes(t.id) || (build.view === t.id && !appOptions.open)));
+  // Everything else PoB can do waits under More, so the bar holds only what the plan needs.
+  const MAIN: ViewId[] = ["overview", "watch", "tree", "skills", "items"];
+  const shownTabs = $derived(tabs.filter((t) => (MAIN.includes(t.id) && !ui.hiddenTabs.includes(t.id)) || (build.view === t.id && !appOptions.open)));
+  const moreItems = $derived<MenuItem[]>([
+    ...tabs.filter((t) => !MAIN.includes(t.id) && viewUsable(t.id)).map((t) => ({ label: t.label, onclick: () => openView(t.id) })),
+    { label: "Open or share a build file", separator: true, onclick: () => openView("import") },
+    { label: hub.advanced.sidebar ? "Hide PoB's full stat list" : "Show PoB's full stat list", onclick: () => hub.setAdvanced("sidebar", !hub.advanced.sidebar) },
+  ]);
   const pages = $derived.by(() => {
     if (!layout.on) return null;
     let n = 0;
@@ -268,7 +278,7 @@
   // the build name lives in the sidebar; the OS title carries it for the taskbar
   $effect(() => {
     const name = build.info?.name;
-    win.setTitle(name ? `${name}${build.info?.unsaved ? " •" : ""} — PoB Redux` : "PoB Redux").catch(() => {});
+    win.setTitle(name ? `${name}${build.info?.unsaved ? " •" : ""} — PoB Exilodus` : "PoB Exilodus").catch(() => {});
   });
 
   onMount(() => void ggg.sync());
@@ -293,7 +303,7 @@
         e.preventDefault();
         return;
       }
-      const treeUndo = build.view === "tree" && !appOptions.open && !isTextField(e.target);
+      const treeUndo = build.loaded && !appOptions.open && !isTextField(e.target);
       if (modKey(e) && e.shiftKey && !e.altKey) {
         if (key.toLowerCase() === "s") {
           void build.saveAs();
@@ -396,18 +406,20 @@
       onclick={() => openView("import")}
     >
       <LogoMark class="mark" />
-      {#if nameShown}<span class="name">PoB <span class="redux">Redux</span></span>{/if}
+      {#if nameShown}<span class="name">PoB <span class="redux">Exilodus</span></span>{/if}
     </button>
-    <button
-      class={["tab home", { active: onBuilds, icon: homeIcon }]}
-      aria-current={onBuilds ? "page" : undefined}
-      aria-label={homeIcon ? m.view_builds() : undefined}
-      title={homeIcon ? `${m.view_builds()} (${shortcutLabel("Mod+O")})` : shortcutLabel("Mod+O")}
-      onclick={() => openView("import")}
-    >
-      <Icon name="folder" size={15} />
-      {#if !homeIcon}{m.view_builds()}{/if}
-    </button>
+    {#if pages}
+      <button
+        class={["tab home", { active: onBuilds, icon: homeIcon }]}
+        aria-current={onBuilds ? "page" : undefined}
+        aria-label={homeIcon ? m.view_builds() : undefined}
+        title={homeIcon ? `${m.view_builds()} (${shortcutLabel("Mod+O")})` : shortcutLabel("Mod+O")}
+        onclick={() => openView("import")}
+      >
+        <Icon name="folder" size={15} />
+        {#if !homeIcon}{m.view_builds()}{/if}
+      </button>
+    {/if}
   </div>
 
   <div class={["tabs", { compact, tight }]} role="tablist" bind:this={tabsEl} {@attach wheelX}>
@@ -477,6 +489,7 @@
   </div>
 
   <div class="editcell">
+    {#if !pages}<MoreMenu label="More" items={moreItems} /><SiteBar />{/if}
     {#if pages && build.loaded}
       {#if layout.editing}
         <button class="tool" title={m.layout_new_page()} aria-label={m.layout_new_page()} onclick={() => layout.newPage()}>
@@ -503,7 +516,7 @@
     <span class="find icon" bind:this={measureFindIconEl}><Icon name="magnifying-glass" size={12} /></span>
     <span class="tab home" bind:this={measureHomeEl}><Icon name="folder" size={15} />{m.view_builds()}</span>
     <span class="tab home icon" bind:this={measureHomeIconEl}><Icon name="folder" size={15} /></span>
-    <span class="logo" bind:this={measureLogoEl}><LogoMark class="mark" /><span class="name">PoB <span class="redux">Redux</span></span></span>
+    <span class="logo" bind:this={measureLogoEl}><LogoMark class="mark" /><span class="name">PoB <span class="redux">Exilodus</span></span></span>
     <span class="logo" bind:this={measureLogoMarkEl}><LogoMark class="mark" /></span>
   </div>
 

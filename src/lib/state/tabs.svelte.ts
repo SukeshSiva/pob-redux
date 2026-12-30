@@ -1,3 +1,4 @@
+import { sites } from "$lib/hub/sites.svelte";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -185,6 +186,7 @@ export const sidebarWindow = new SidebarWindowStore();
 
 /** Shows `view`, in whichever window holds it, and hands it `jump` if one is given. */
 export function goTo(view: ViewId, jump: Jump | null = null) {
+  sites.leave();
   if (TAB_PAGE) {
     const page = layout.page;
     if (page && view !== "import" && layout.fits(view, jump)(page)) {

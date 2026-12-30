@@ -29,6 +29,11 @@ pub trait Host: Send + Sync {
     fn game(&self) -> Game;
     /// Runs one bridge method (`lua/bridge.lua`) on the open build's engine.
     fn engine(&self, method: &str, params: Value) -> Result<Value, String>;
+    /// The same host on an engine of its own with a blank build open, for work that must leave the open build and its undo history alone.
+    /// Only one is handed out at a time. `None` where there is no such engine.
+    fn aside(&self) -> Option<Box<dyn Host + '_>> {
+        None
+    }
     fn dir(&self, dir: Dir) -> Result<PathBuf, String>;
     /// Downloads `url` to `dest`, refusing a file whose size or SHA-256 differs.
     fn download(&self, url: &str, dest: &Path, bytes: u64, sha256: &str) -> Result<(), String>;

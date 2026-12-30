@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { gggAccount, gggCharacters, gggSignIn, gggSignInCancel, gggSignOut, type GameCharacter, type GggAccount } from "$lib/engine.svelte";
+import { gggAccount, gggAccounts, gggCharacters, gggSwitch, gggSignIn, gggSignInCancel, gggSignOut, type GameCharacter, type GggAccount } from "$lib/engine.svelte";
 
 const DAY_MS = 86_400_000;
 const CHARS_KEY = "pob-redux:characters";
@@ -48,6 +48,8 @@ function charRows(characters: GameCharacter[]): CharRow[] {
 
 class GggStore {
   account = $state<GggAccount | null>(null);
+  /** Every signed-in account, the active one first. */
+  accounts = $state.raw<GggAccount[]>([]);
   ready = $state(false);
   signingIn = $state(false);
   link = $state<string | null>(null);
@@ -61,7 +63,13 @@ class GggStore {
 
   async sync() {
     this.account = await gggAccount().catch(() => null);
+    this.accounts = await gggAccounts().catch(() => (this.account ? [this.account] : []));
     this.ready = true;
+  }
+
+  async switchTo(name: string) {
+    this.account = await gggSwitch(name);
+    await this.sync();
   }
 
   /** Resolves to false when the user cancelled. */
@@ -74,7 +82,7 @@ class GggStore {
       const account = await gggSignIn();
       if (account) {
         this.account = account;
-        this.keepCharLists((l) => l.account === account.name);
+        this.accounts = await gggAccounts().catch(() => [account]);
       }
       return account !== null;
     } finally {
@@ -97,8 +105,10 @@ class GggStore {
 
   async signOut() {
     await gggSignOut();
+    const gone = this.account?.name;
     this.account = null;
-    this.keepCharLists(() => false);
+    this.accounts = await gggAccounts().catch(() => []);
+    this.keepCharLists((l) => l.account !== gone);
   }
 
   private charKey(game: string, realm: string): string | null {

@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::{Mutex, MutexGuard, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::time::{Duration, Instant};
 
 use pobredux_plugin_api as api;
 use serde::{Deserialize, Serialize};
@@ -14,6 +15,7 @@ use crate::tools::{ToolDef, ToolError};
 
 static PLUGINS: &[&dyn api::Plugin] = &[
     &pobredux_plugin_atlas::PLUGIN,
+    &pobredux_plugin_build_blend::PLUGIN,
     &pobredux_plugin_loot_filter::PLUGIN,
     &pobredux_plugin_stash::PLUGIN,
 ];
@@ -44,8 +46,11 @@ pub(crate) fn init(app: &AppHandle) {
     let _ = CONFIG.set(path);
 }
 
+/// The fork's own screens are built on it, so it has no off switch.
+const ALWAYS_ON: &str = "build-blend";
+
 fn enabled(id: &str) -> bool {
-    enabled_list().iter().any(|e| e == id)
+    id == ALWAYS_ON || enabled_list().iter().any(|e| e == id)
 }
 
 fn set_enabled(id: &str, on: bool) -> Vec<String> {
@@ -362,7 +367,96 @@ struct PluginHost {
     id: &'static str,
 }
 
+/// The engine behind `Host::aside`. It is a whole PoB in memory, so it goes away once nothing has needed it for a while.
+struct Aside {
+    engine: pob_engine::EngineHandle,
+    root: PathBuf,
+    used: Instant,
+}
+
+static ASIDE: Mutex<Option<Aside>> = Mutex::new(None);
+const ASIDE_IDLE: Duration = Duration::from_secs(20);
+
+struct AsideHost<'a> {
+    host: &'a PluginHost,
+    held: MutexGuard<'static, Option<Aside>>,
+}
+
+impl AsideHost<'_> {
+    fn new(host: &PluginHost) -> Result<AsideHost<'_>, String> {
+        let mut held = ASIDE.lock().unwrap_or_else(|e| e.into_inner());
+        let (_, _, pool, root) = host.app.state::<crate::AppState>().runtime();
+        let usable = held.as_ref().is_some_and(|a| a.root == root && a.engine.status().state == pob_engine::EngineState::Ready);
+        if !usable {
+            if let Some(old) = held.take() {
+                old.engine.shutdown();
+            }
+            let engine = pool.spare();
+            engine.wait_ready().map_err(|e| e.to_string())?;
+            *held = Some(Aside { engine, root, used: Instant::now() });
+        }
+        let aside = AsideHost { host, held };
+        api::Host::engine(&aside, "new_build", serde_json::json!({}))?;
+        Ok(aside)
+    }
+}
+
+impl Drop for AsideHost<'_> {
+    fn drop(&mut self) {
+        if let Some(a) = self.held.as_mut() {
+            a.used = Instant::now();
+        }
+        std::thread::spawn(|| {
+            std::thread::sleep(ASIDE_IDLE + Duration::from_secs(1));
+            // Taken by someone else means in use, and that use starts a wait of its own.
+            let Ok(mut held) = ASIDE.try_lock() else { return };
+            if held.as_ref().is_some_and(|a| a.used.elapsed() >= ASIDE_IDLE) {
+                if let Some(a) = held.take() {
+                    a.engine.shutdown();
+                    crate::request_heap_reclaim();
+                }
+            }
+        });
+    }
+}
+
+impl api::Host for AsideHost<'_> {
+    fn game(&self) -> api::Game {
+        self.host.game()
+    }
+    fn engine(&self, method: &str, params: Value) -> Result<Value, String> {
+        let engine = &self.held.as_ref().ok_or("the spare engine is gone")?.engine;
+        engine.call(method, params).map(|o| o.result).map_err(|e| e.to_string())
+    }
+    fn dir(&self, dir: api::Dir) -> Result<PathBuf, String> {
+        self.host.dir(dir)
+    }
+    fn download(&self, url: &str, dest: &Path, bytes: u64, sha256: &str) -> Result<(), String> {
+        self.host.download(url, dest, bytes, sha256)
+    }
+    fn fetch(&self, url: &str, max_bytes: u64) -> Result<Vec<u8>, String> {
+        self.host.fetch(url, max_bytes)
+    }
+    fn write_atomic(&self, path: &Path, bytes: &[u8]) -> Result<(), String> {
+        self.host.write_atomic(path, bytes)
+    }
+    fn emit(&self, event: &str, payload: Value) {
+        self.host.emit(event, payload);
+    }
+}
+
 impl api::Host for PluginHost {
+    fn aside(&self) -> Option<Box<dyn api::Host + '_>> {
+        match AsideHost::new(self) {
+            Ok(a) => Some(Box::new(a)),
+            Err(e) => {
+                log::warn!("plugins: no spare engine, so the open one is used: {e}");
+                None
+            }
+        }
+    }
+
+
     fn game(&self) -> api::Game {
         api_game(self.app.state::<crate::AppState>().game())
     }

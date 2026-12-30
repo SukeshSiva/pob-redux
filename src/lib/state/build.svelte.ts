@@ -586,12 +586,13 @@ class BuildStore {
     return engine.listClasses(version).then((r) => r.classes);
   }
 
+  /** Steps the whole build back: passives, gems, gear and settings. */
   undo() {
-    return this.run(() => engine.treeUndo());
+    return this.run(() => engine.historyUndo());
   }
 
   redo() {
-    return this.run(() => engine.treeRedo());
+    return this.run(() => engine.historyRedo());
   }
 }
 

@@ -1,0 +1,18 @@
+[package]
+name = "pobredux-plugin-build-blend"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Averages several reference builds and shows what the open build is missing."
+
+[dependencies]
+pobredux-plugin-api = { path = "../../../crates/pobredux-plugin-api" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+pob-engine = { path = "../../../crates/pob-engine" }
+
+[lints]
+workspace = true

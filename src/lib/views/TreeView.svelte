@@ -17,10 +17,13 @@
   import { loadTree, warmTreeArt, warmedFiles } from "$lib/tree/load";
   import {
     DOT_FILL, DOT_PX, EDGE_INDEX, edgeDim, EDGE_ORDER, ICON_PX, OTHER_SET_ALPHA, baseScene, dotBucket, edgeState, frameFor, glBelow, glDot, glEdges, glMarks, glNodes, glPut,
-    glRingArt, glRings, glRound, glSpot, heatOf, iconFor, kept, keptGroups, markPlan, nodeState, otherSet, ringPlan, spotlit, tintFor, withAlpha,
+    glRingArt, glRings, glRound, glSpot, heatOf, iconFor, isShare, weather, kept, keptGroups, markPlan, nodeState, otherSet, ringPlan, spotlit, tintFor, withAlpha,
     type RingDraw, type RingPart, type Scene,
   } from "$lib/tree/scene";
   import PathSlider from "$lib/components/PathSlider.svelte";
+  import { hub } from "$lib/hub/hub.svelte";
+  import { next } from "$lib/hub/next.svelte";
+  import Share from "$lib/hub/Share.svelte";
   import PobText from "$lib/components/PobText.svelte";
   import PobTooltip from "$lib/components/PobTooltip.svelte";
   import NodeTooltip from "$lib/components/NodeTooltip.svelte";
@@ -539,7 +542,7 @@
     if (!M || !S.heat) return;
     const { tx, ty, inView, bounds } = viewMath(V);
     for (const n of nodesNear(M, bounds, Math.max(gridOf(M).reach * 2.5, 12 / scale))) {
-      if (n.hidden || S.alloc.has(n.id) || S.granted.has(n.id)) continue;
+      if (n.hidden || (!isShare(S.heat) && (S.alloc.has(n.id) || S.granted.has(n.id)))) continue;
       const h = heatOf(n.id, S);
       if (!h) continue;
       // A mastery's art is mostly transparent around its symbol, so it gets a halo sized to the symbol.
@@ -771,13 +774,22 @@
       dep: hoverDep,
       reveal: hoverReveal,
       match: matches,
-      cmp: pathView ? pathView.goal : compareAlloc,
-      heat: powerOn && power !== null ? power : null,
+      cmp: pathView ? pathView.goal : (compareAlloc ?? hub.single),
+      heat: powerOn && power !== null ? power : pathView ? null : hub.heat,
+      marks: (hub.markMine || nextIds) && !pathView && !powerOn ? { mine: hub.markMine, next: nextIds } : null,
       radii: jewelRadii,
       keystoneRadii: build.tree?.keystoneRadii ?? [],
       unalloc: powerOn ? 1 : UNALLOC_ALPHA[ui.treeUnalloc],
     };
   }
+  /** What the app would take next, for the blue marks. */
+  const nextIds = $derived(hub.markNext && hub.watch ? new Set(next.picks.slice(0, 6).flatMap((p) => p.path)) : null);
+  $effect(() => {
+    if (!hub.markNext) return;
+    void build.rev;
+    void hub.onTree;
+    void next.load();
+  });
   const UNALLOC_ALPHA: Record<TreeUnalloc, number> = { show: 1, fade: 0.25, hide: 0 };
   const UNALLOC_LABEL: Record<TreeUnalloc, () => string> = { show: m.tree_unalloc_show, fade: m.tree_unalloc_fade, hide: m.tree_unalloc_hide };
   function viewMath(V: View) {
@@ -1063,9 +1075,11 @@
       spinning = glSpinRings.some((r) => inView(r.x, r.y, r.rad.outer));
       const uploading = gl.draw({ cx, cy, scale, w, h, dpr }, cssColor(palette.bg));
       const hasFocus = focusNode !== null && model.nodes.has(focusNode);
-      if (overlayDirty || hasFocus) ctx.clearRect(0, 0, w, h);
+      const counts = !pathView && !powerOn && hub.counts;
+      if (overlayDirty || hasFocus || counts) ctx.clearRect(0, 0, w, h);
+      if (counts) drawCounts(ctx, V);
       const pulsing = hasFocus ? drawFocus(ctx, V) : false;
-      overlayDirty = hasFocus;
+      overlayDirty = hasFocus || !!counts;
       if (pulsing || uploading) invalidate();
       return;
     }
@@ -1113,6 +1127,7 @@
     if (H) drawHoverNodes(ctx, S, V, H);
     drawMarks(ctx, S, V);
     drawRings(ctx, S, V);
+    if (!pathView && !powerOn && hub.counts) drawCounts(ctx, V);
     const pulsing = drawFocus(ctx, V);
     if (more || pulsing) invalidate();
   }
@@ -1346,6 +1361,44 @@
 
 
   /** True while the jump pulse is still running. */
+  /** "3/4" on every passive the watched builds take, in the heatmap's colours; from far out, a dot. */
+  function drawCounts(ctx: CanvasRenderingContext2D, V: View) {
+    const C = hub.counts;
+    if (!C || !model) return;
+    const { tx, ty, inView } = viewMath(V);
+    const words = scale > 0.13;
+    const px = Math.min(15, Math.max(10, scale * 62));
+    ctx.save();
+    ctx.font = `600 ${px}px ${getComputedStyle(canvas!).fontFamily}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const [id, n] of C.taken) {
+      const node = model.nodes.get(id);
+      if (!node || node.hidden || node.kind === "classStart" || node.kind === "ascStart" || !inView(node.x, node.y, 100)) continue;
+      const color = `rgb(${weather(hub.shares?.get(id) ?? 0)})`;
+      const [x, y] = [tx(node.x), ty(node.y)];
+      ctx.beginPath();
+      if (!words) {
+        ctx.fillStyle = color;
+        ctx.arc(x, y, Math.max(2, node.r * scale * 0.7), 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
+      const text = `${n}/${C.total}`;
+      const [half, tall] = [ctx.measureText(text).width / 2 + 5, px / 2 + 3];
+      const at = y + Math.max(node.size.overlay || node.size.base, node.r) * scale + tall;
+      ctx.roundRect(x - half, at - tall, half * 2, tall * 2, tall);
+      ctx.fillStyle = "rgba(8, 9, 12, 0.92)";
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.5;
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.fillText(text, x, at + 0.5);
+    }
+    ctx.restore();
+  }
+
   function drawFocus(ctx: CanvasRenderingContext2D, V: View): boolean {
     const n = focusNode !== null ? model?.nodes.get(focusNode) : undefined;
     if (!n) return false;
@@ -2128,10 +2181,20 @@
 
   function fitAll() {
     if (!model) return;
-    const b = model.bounds;
+    let b = model.bounds;
+    if (hub.heat) {
+      // The overlay draws no other ascendancy, so the ones around the edge need no room.
+      b = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+      for (const n of model.nodes.values()) {
+        if (n.hidden || n.kind === "onlyImage" || (n.asc !== null && n.asc !== currentAscNodes)) continue;
+        b = { minX: Math.min(b.minX, n.x), minY: Math.min(b.minY, n.y), maxX: Math.max(b.maxX, n.x), maxY: Math.max(b.maxY, n.y) };
+      }
+    }
+    // Clear of the toolbar, which floats over the top of the tree.
+    const top = Math.min(h / 3, ui.treeBarDock === "bottom" ? 0 : barH + 16);
+    scale = Math.min(w / (b.maxX - b.minX), (h - top) / (b.maxY - b.minY)) * 0.95;
     cx = (b.minX + b.maxX) / 2;
-    cy = (b.minY + b.maxY) / 2;
-    scale = Math.min(w / (b.maxX - b.minX), h / (b.maxY - b.minY)) * 0.95;
+    cy = (b.minY + b.maxY) / 2 - top / 2 / scale;
     invalidate();
   }
 
@@ -2631,6 +2694,11 @@
     currentAsc;
     currentClass;
     compareAlloc;
+    hub.heat;
+    hub.single;
+    hub.counts;
+    hub.markMine;
+    nextIds;
     pathView;
     ui.treeUnalloc;
     powerOn;
@@ -2717,8 +2785,19 @@
     deriveModel();
   });
 
+  // The simple view has no controls for these, so neither may stay on behind it.
+  $effect(() => {
+    if (hub.advanced.tree) return;
+    untrack(() => {
+      powerOn = false;
+      compareIdx = 0;
+      if (pathOn) void togglePath();
+    });
+  });
+
   let loadedVersion = "";
   let loadedArt = 0;
+  let drawnVersion = "";
   type TreeCamera = { version: string; spec: number | undefined; cx: number; cy: number; scale: number };
   let resumeCamera = true;
   $effect(() => {
@@ -2780,6 +2859,9 @@
         }
         loadError = null;
         resize();
+        // Reloading the art or opening another build on the same tree leaves the view where it is.
+        const stay = !resumeCamera && drawnVersion === v;
+        drawnVersion = v;
         const cam = resumeCamera ? recall<TreeCamera>("tree:camera", buildScope()) : undefined;
         resumeCamera = false;
         if (cam && cam.version === v && cam.spec === activeSpec?.index) {
@@ -2787,8 +2869,12 @@
           cy = cam.cy;
           scale = cam.scale;
           invalidate();
+        } else if (stay) {
+          invalidate();
         } else {
-          focusClass();
+          // The overlay reads as a map, so it opens on the whole of it.
+          if (hub.shares) fitAll();
+          else focusClass();
         }
       } catch (e) {
         if (live) loadError = String(e);
@@ -2880,9 +2966,9 @@
   });
 </script>
 
-<div class={["page", { dockbottom: ui.treeBarDock === "bottom" }]} style:--bar-h="{barH}px">
+<div class={["page", { simple: !hub.advanced.tree, dockbottom: ui.treeBarDock === "bottom" }]} style:--bar-h="{barH}px">
   <div class="bar" bind:offsetHeight={barH}>
-    <div class="group">
+    <div class="group pro">
       {#if renaming}
         <input
           class="input spec"
@@ -2975,6 +3061,7 @@
       <span class="vr"></span>
       <button class="btn sm ghost icon" onclick={() => build.undo()} title={osKeys(m.tree_undo_title())} aria-label={m.tree_undo()}><Icon name="arrow-counter-clockwise" size={14} /></button>
       <button class="btn sm ghost icon" onclick={() => build.redo()} title={osKeys(m.tree_redo_title())} aria-label={m.tree_redo()}><Icon name="arrow-clockwise" size={14} /></button>
+      <span class="pro">
       {#if latestHistory}
         {const hWs = $derived(latestHistory.weaponSet)}
         {const hId = $derived(historyPrimaryId(latestHistory))}
@@ -3084,6 +3171,7 @@
           <option value={v}>{UNALLOC_LABEL[v]()}</option>
         {/each}
       </select>
+      </span>
     </div>
     {#if powerOn}
       <div class="group">
@@ -3447,6 +3535,8 @@
         diff={ui.treeStatDiff && statDiff && statDiff.id === hover.id ? statDiff : null}
       >
         {#snippet foot()}
+          {const takers = $derived(hub.watch ? hub.onTree.filter((s) => s.snap.nodes.includes(hover!.id)) : [])}
+          {#if takers.length}<span class="takers" title={hub.names(takers)}><Share n={takers.length} of={hub.onTree.length} heat={hub.shares?.get(hover!.id)} unit="builds take this" /></span>{/if}
           {const node = $derived(hover!)}
           {const set = $derived(allocated.has(node.id) ? weaponSets.get(node.id) : undefined)}
           {#if node.coin}
@@ -3497,6 +3587,15 @@
 </div>
 
 <style>
+  span.pro {
+    display: contents;
+  }
+  .page.simple .pro {
+    display: none;
+  }
+  .takers {
+    color: var(--warn);
+  }
   .page {
     position: relative;
     flex: 1;

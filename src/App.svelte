@@ -2,6 +2,12 @@
   import { onMount, untrack } from "svelte";
   import TitleBar from "$lib/components/TitleBar.svelte";
   import Sidebar from "$lib/components/Sidebar.svelte";
+  import SitePane from "$lib/hub/SitePane.svelte";
+  import { sites } from "$lib/hub/sites.svelte";
+  import HubRail from "$lib/hub/HubRail.svelte";
+  import HubTip from "$lib/hub/HubTip.svelte";
+  import MyBuildPanel from "$lib/hub/MyBuildPanel.svelte";
+  import { hub } from "$lib/hub/hub.svelte";
   import SidebarRail from "$lib/components/SidebarRail.svelte";
   import StatusBar from "$lib/components/StatusBar.svelte";
   import AppToast from "$lib/components/AppToast.svelte";
@@ -93,7 +99,11 @@
   });
   const sidebarDocked = $derived(!sidebarWindow.open && !pageHasSidebar && !appOptions.open);
   const showRail = $derived(sidebarDocked && ui.sidebarHiddenByUser && !noBuildView && build.loaded);
-  const railOverTree = $derived(showRail && build.view === "tree");
+  // The simple shell: the character column in place of PoB's sidebar, and your own build beside whatever you compare.
+  const simple = $derived(!layout.on && !appOptions.open && status?.state === "ready" && app.ready);
+  const railShown = $derived(simple && !hub.advanced.sidebar);
+  const mineShown = $derived(simple && hub.mine && build.loaded && ["watch", "tree", "skills", "items"].includes(build.view));
+  const railOverTree = $derived(!railShown && showRail && build.view === "tree");
   const railInset = $derived(railOverTree ? "68px" : null);
   const flip = $derived(ui.sidebarSide === "right");
   const cardsView = $derived(!appOptions.open && !(layout.on && build.view !== "import") && (build.view === "overview" || build.view === "items") && status?.state === "ready" && app.ready);
@@ -137,6 +147,7 @@
     window.addEventListener("keydown", onKey);
     const offTooltips = tooltip.install();
     itemWindow.init();
+    hub.start();
     overlays.init();
     tabs.init();
     layout.init();
@@ -157,7 +168,8 @@
 </script>
 
 {#snippet sidebarSlot()}
-  {#if sidebarDocked && !ui.sidebarCollapsed}<Sidebar />
+  {#if railShown}{#if !ui.sidebarHiddenByUser}<HubRail />{/if}
+  {:else if sidebarDocked && !ui.sidebarCollapsed}<Sidebar />
   {:else if showRail && !railOverTree}<SidebarRail />{/if}
 {/snippet}
 {#snippet chatSlot()}
@@ -168,6 +180,7 @@
   <TitleBar />
   <UpdateBanner />
   <div class="body">
+    {#if sites.open}<SitePane />{/if}
     {#if flip}{@render chatSlot()}{:else}{@render sidebarSlot()}{/if}
     <main class={["view", { framed: !cardsView }]} style:--rail-left={flip ? null : railInset} style:--rail-right={flip ? railInset : null}>
       {#if railOverTree}<SidebarRail overlay />{/if}
@@ -200,6 +213,7 @@
       {/if}
       <div class="dialogs" {@attach dialogLayer.attach}></div>
     </main>
+    {#if mineShown}<MyBuildPanel />{/if}
     {#if flip}{@render sidebarSlot()}{:else}{@render chatSlot()}{/if}
   </div>
   <StatusBar {status} {paths} />
@@ -213,6 +227,7 @@
   <LoadoutDialogHost />
   {#if ui.newBuildOpen && build.loaded}<CharacterDialog mode="new" folder={ui.newBuildFolder} onclose={() => ui.closeNewBuild()} />{/if}
   <Tooltip />
+  <HubTip />
   <ItemDragGhost />
   {#if game.firstRun}
     <div class="pick-backdrop">
@@ -237,6 +252,10 @@
 </div>
 
 <style>
+  /* What the app suggested, against --focus for what the user brought. */
+  :global(:root) {
+    --from-app: #b18cff;
+  }
   .app {
     height: 100%;
     display: flex;
@@ -244,6 +263,7 @@
     background: var(--bg-0);
   }
   .body {
+    position: relative;
     flex: 1;
     display: flex;
     gap: var(--gap);

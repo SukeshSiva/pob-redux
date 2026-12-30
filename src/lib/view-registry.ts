@@ -3,7 +3,7 @@ import type { IconName } from "$lib/components/Icon.svelte";
 import type { Game } from "$lib/state/game.svelte";
 import { m } from "$lib/paraglide/messages";
 
-export const CORE_VIEWS = ["overview", "tree", "skills", "items", "calcs", "config", "notes", "party", "tools", "compare"] as const;
+export const CORE_VIEWS = ["overview", "tree", "skills", "items", "calcs", "config", "notes", "party", "tools", "compare", "watch"] as const;
 export type CoreView = (typeof CORE_VIEWS)[number];
 
 export type ViewDef = {
@@ -63,13 +63,14 @@ const core = (id: CoreView, label: () => string, name: string, icon: IconName, k
 
 const all: ViewDef[] = [
   core("overview", () => m.view_overview(), "Overview", "squares-four", "1", 420),
-  core("tree", () => m.view_tree(), "Tree", "graph", "2", 360),
-  core("skills", () => m.view_skills(), "Skills", "diamonds-four", "3", 560),
-  core("items", () => m.view_items(), "Items", "sword", "4", 720),
-  core("calcs", () => m.view_calcs(), "Calcs", "calculator", "5", 480),
-  core("config", () => m.view_config(), "Config", "sliders-horizontal", "6", 400),
-  core("notes", () => m.view_notes(), "Notes", "note-pencil", "7", 320),
-  core("party", () => m.view_party(), "Party", "users-three", "8", 480),
+  core("watch", () => "Watchlists", "Watchlists", "users-three", "2", 480),
+  core("tree", () => m.view_tree(), "Tree", "graph", "3", 360),
+  core("skills", () => m.view_skills(), "Skills", "diamonds-four", "4", 560),
+  core("items", () => m.view_items(), "Items", "sword", "5", 720),
+  core("calcs", () => m.view_calcs(), "Calcs", "calculator", "6", 480),
+  core("config", () => m.view_config(), "Config", "sliders-horizontal", "7", 400),
+  core("notes", () => m.view_notes(), "Notes", "note-pencil", "8", 320),
+  core("party", () => m.view_party(), "Party", "users-three", "", 480),
   core("tools", () => m.view_tools(), "Tools", "wrench", "9", 760),
   core("compare", () => m.view_compare(), "Compare", "scales", "", 560),
 ];

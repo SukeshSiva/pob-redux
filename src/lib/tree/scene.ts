@@ -11,8 +11,34 @@ export function nodeState(n: TNode, S: Scene): "alloc" | "path" | "unalloc" {
 
 export const HEAT_OFFENCE = [255, 92, 72];
 export const HEAT_DEFENCE = [84, 140, 255];
+/** How many of the shown builds take each node, as a share from 0 (one build) to 1 (all of them). */
+export interface ShareHeat {
+  share: ReadonlyMap<number, number>;
+}
+
+/** A weather map's colours: rare is cold blue, common is hot red. */
+export const WEATHER = [
+  [58, 58, 255],
+  [0, 190, 255],
+  [0, 240, 100],
+  [250, 240, 30],
+  [255, 135, 20],
+  [255, 30, 30],
+];
+export function weather(t: number): string {
+  const at = Math.min(1, Math.max(0, t)) * (WEATHER.length - 1);
+  const i = Math.min(WEATHER.length - 2, Math.floor(at));
+  return WEATHER[i].map((v, c) => Math.round(v + (WEATHER[i + 1][c] - v) * (at - i))).join(",");
+}
+
+export const isShare = (heat: Scene["heat"]): heat is ShareHeat => heat !== null && "share" in heat;
+
 /** PoB's heat-map strength curve, with offence leaning red and defence blue. */
 export function heatOf(id: number, S: Scene): { rgb: string; k: number } | null {
+  if (isShare(S.heat)) {
+    const t = S.heat.share.get(id);
+    return t === undefined ? null : { rgb: weather(t), k: 0.8 };
+  }
   const pwr = S.heat;
   const pw = pwr?.nodes[String(id)];
   if (!pwr || !pw) return null;
@@ -67,7 +93,7 @@ export function edgeDim(e: TEdge, S: Scene): boolean {
 
 /** The weapon set whose colour a node's frame takes (PassiveTreeView's allocModeColor), or 0. */
 export function tintFor(n: TNode, S: Scene): number {
-  if (S.heat || S.cmp || n.kind === "socket") return 0;
+  if ((S.heat && !isShare(S.heat)) || S.cmp || n.kind === "socket") return 0;
   if (S.path.has(n.id) && !S.alloc.has(n.id)) return n.asc || n.kind === "keystone" ? 0 : S.mode;
   return promoted(n, S) ? 0 : (S.ws.get(n.id) ?? 0);
 }
@@ -101,7 +127,9 @@ export interface Scene {
   reveal: Set<number>;
   match: Set<number>;
   cmp: Set<number> | null;
-  heat: TreePower | null;
+  heat: TreePower | ShareHeat | null;
+  /** Drawn over everything else: the open build in white, and what to take next in blue. The overlay steps back for them. */
+  marks?: { mine: boolean; next: Set<number> | null } | null;
   radii: JewelRadius[];
   keystoneRadii: number[];
   unalloc: number;
@@ -199,7 +227,7 @@ export function glBelow(M: TreeModel, A: AssetStore, S: Scene): DrawList {
       if (alpha > 0) glPut(A, ascs, a.bg, a.x, a.y, a.half, a.half, { alpha });
     }
   }
-  if (S.heat === null) {
+  if (S.heat === null || isShare(S.heat)) {
     const glow = list.layer();
     for (const n of M.nodes.values()) {
       if (n.hidden || n.kind === "classStart" || n.kind === "onlyImage") continue;
@@ -224,7 +252,7 @@ export function glBelow(M: TreeModel, A: AssetStore, S: Scene): DrawList {
       const h = heatOf(n.id, S);
       if (!h) continue;
       const [r, g, b] = h.rgb.split(",").map((v) => Number(v) / 255);
-      heat.heat(n.x, n.y, n.kind === "mastery" ? n.size.base * 0.4 : n.size.overlay || n.size.base, h.k, [r, g, b, 1]);
+      heat.heat(n.x, n.y, (n.kind === "mastery" ? n.size.base * 0.4 : n.size.overlay || n.size.base) , h.k, [r, g, b, 1]);
     }
   }
   const buckets: number[][] = Array.from({ length: EDGE_ORDER.length * 2 }, () => []);
@@ -238,6 +266,8 @@ export function glBelow(M: TreeModel, A: AssetStore, S: Scene): DrawList {
   const lines = list.layer();
   if (faded !== buckets) glEdges(lines, faded, S.unalloc);
   glEdges(lines, buckets);
+  if (isShare(S.heat)) shareLines(M, S.heat, S.marks ? FAINT : 1, list);
+  if (S.marks) markLines(M, S, S.marks, list);
   return list;
 }
 
@@ -288,7 +318,97 @@ export function glNodes(M: TreeModel, A: AssetStore, S: Scene, only?: Set<number
       glPut(A, frames, frameFor(n, S, st), n.x, n.y, size, size, { alpha, tint: tint ? cssColor(SET_TINT[tint]) : undefined, lo: cut });
     }
   }
+  if (isShare(S.heat) && !only) shareNodes(M, S, S.heat, list);
+  if (S.marks && !only) markNodes(M, S, S.marks, list);
   return list;
+}
+
+const share01 = (t: number): RGBA => {
+  const [r, g, b] = weather(t).split(",").map((v) => Number(v) / 255);
+  return [r, g, b, 1];
+};
+const isStart = (n: TNode) => n.kind === "classStart" || n.kind === "ascStart";
+/** Share of the shown builds that walk this line, which is never more than its rarer end. */
+export function edgeShare(a: TNode, b: TNode, heat: ShareHeat): number | undefined {
+  const [x, y] = [heat.share.get(a.id), heat.share.get(b.id)];
+  if (x !== undefined && y !== undefined) return Math.min(x, y);
+  return isStart(a) ? y : isStart(b) ? x : undefined;
+}
+
+const FAINT = 0.3;
+const fade = ([r, g, b, a]: RGBA, by: number): RGBA => [r, g, b, a * by];
+const MINE: RGBA = [1, 1, 1, 1];
+const NEXT: RGBA = [0.18, 0.62, 1, 1];
+const isMine = (id: number, S: Scene) => S.alloc.has(id) || S.granted.has(id) || S.coinLit.has(id);
+
+function markLines(M: TreeModel, S: Scene, marks: NonNullable<Scene["marks"]>, list: DrawList) {
+  const [mine, next]: [number[], number[]] = [[], []];
+  M.edges.forEach((e, i) => {
+    const ends = [M.nodes.get(e.a)!, M.nodes.get(e.b)!];
+    const have = ends.filter((n) => isStart(n) || isMine(n.id, S)).length;
+    const soon = marks.next ? ends.filter((n) => marks.next!.has(n.id) && !isMine(n.id, S)).length : 0;
+    if (soon && have + soon === 2) next.push(i);
+    else if (marks.mine && have === 2 && !ends.every(isStart)) mine.push(i);
+  });
+  for (const [ids, color] of [[mine, MINE], [next, NEXT]] as const) {
+    if (ids.length) list.layer().edges(ids, [{ color: [0, 0, 0, 0.85], w: 34, min: 4.5 }, { color, w: 20, min: 2.6 }]);
+  }
+}
+
+function markNodes(M: TreeModel, S: Scene, marks: NonNullable<Scene["marks"]>, list: DrawList) {
+  const top = list.layer();
+  for (const n of M.nodes.values()) {
+    if (n.hidden || isStart(n) || n.kind === "onlyImage" || (n.asc !== null && n.asc !== S.ascNodes)) continue;
+    const have = isMine(n.id, S);
+    const color = have ? marks.mine && MINE : marks.next?.has(n.id) && NEXT;
+    if (!color) continue;
+    const size = Math.max(n.size.overlay, n.size.base);
+    const lo = SHARE_ART_PX / size;
+    top.circle(n.x, n.y, { r: size * 1.12, w: size * 0.3, wMin: 2.4 }, color, lo);
+    top.circle(n.x, n.y, { r: size * 0.8, min: 3, fill: true }, color, 0, lo);
+  }
+}
+
+/** The overlay goes over PoB's own art: only lines and passives take the colours, so the tree stays the tree. */
+function shareLines(M: TreeModel, heat: ShareHeat, faint: number, list: DrawList) {
+  const hot = new Map<number, number[]>();
+  M.edges.forEach((e, i) => {
+    const t = edgeShare(M.nodes.get(e.a)!, M.nodes.get(e.b)!, heat);
+    if (t === undefined) return;
+    const ids = hot.get(t);
+    if (ids) ids.push(i);
+    else hot.set(t, [i]);
+  });
+  // Commonest last, so it stays on top where lines cross.
+  for (const [t, ids] of [...hot].sort((a, b) => a[0] - b[0])) {
+    list.layer().edges(ids, [
+      { color: [0, 0, 0, 0.7 * faint], w: 24, min: 2.6 },
+      { color: fade(share01(t), faint), w: 15, min: 1.7 },
+    ]);
+  }
+}
+
+// From this many pixels across a passive shows its art with a coloured ring; smaller, it is a dot.
+const SHARE_ART_PX = 6;
+function shareNodes(M: TreeModel, S: Scene, heat: ShareHeat, list: DrawList) {
+  const [dots, rims, mine] = [list.layer(), list.layer(), list.layer()];
+  const faint = S.marks ? FAINT : 1;
+  for (const n of M.nodes.values()) {
+    if (n.hidden || isStart(n) || n.kind === "onlyImage" || (n.asc !== null && n.asc !== S.ascNodes)) continue;
+    const t = heat.share.get(n.id);
+    const lit = S.alloc.has(n.id) || S.granted.has(n.id) || S.coinLit.has(n.id);
+    if (t === undefined && !lit) continue;
+    const size = Math.max(n.size.overlay, n.size.base);
+    const lo = SHARE_ART_PX / size;
+    if (t !== undefined) {
+      dots.circle(n.x, n.y, { r: size * 0.7, min: 2.2, fill: true }, fade(share01(t), faint), 0, lo);
+      rims.circle(n.x, n.y, { r: size * 0.98, w: size * 0.17, wMin: 1.6 }, fade(share01(t), faint), lo);
+    }
+    if (!lit) continue;
+    // Far out rings would run together, so there your own passives have a white core.
+    mine.circle(n.x, n.y, { r: size * 1.22, wMin: 1.4 }, [1, 1, 1, 0.95], lo);
+    mine.circle(n.x, n.y, { r: size * 0.3, min: 1.1, fill: true }, [1, 1, 1, 1], 0, lo);
+  }
 }
 
 export function glSpot(M: TreeModel, A: AssetStore, spot: { scene: Scene; ids: Set<number> }): DrawList {

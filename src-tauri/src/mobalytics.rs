@@ -16,6 +16,7 @@ const BY_SLUG: &str = "query PobReduxDocumentBySlug($input: Poe2UserGeneratedDoc
 const BY_SLUG_POE1: &str = "query PobReduxDocumentBySlug($input: PoeUserGeneratedDocumentInputBySlug!) { poe { documents { userGeneratedDocumentBySlug(input: $input) { error errorMessage data { id data { pobCode } } } } } }";
 const BY_AUTHOR: &str = "query PobReduxDocumentByAuthor($input: NgfUserGeneratedDocumentInputBySlugifiedNameV2!) { poe2 { documents { userGeneratedDocumentBySlugifiedNameV2(input: $input) { error errorMessage data { id data { pobCode buildVariants { values { id } } } } } } } }";
 const BY_AUTHOR_POE1: &str = "query PobReduxDocumentByAuthor($input: NgfUserGeneratedDocumentInputBySlugifiedNameV2!) { poe { documents { userGeneratedDocumentBySlugifiedNameV2(input: $input) { error errorMessage data { id data { pobCode } } } } } }";
+const BY_ID: &str = "query PobReduxDocumentById($input: Poe2UserGeneratedDocumentInputById!) { poe2 { documents { userGeneratedDocumentById(input: $input) { error errorMessage data { id data { pobCode buildVariants { values { id } } } } } } } }";
 const EXPORT: &str = "query Poe2UgDocumentWidgetBuildPlannerExportQuery($input: Poe2UserGeneratedDocumentInputById!, $variantId: String!) { poe2 { documents { userGeneratedDocumentById(input: $input) { error errorMessage data { exportToGame(variantId: $variantId) } } } } }";
 const MAX_VARIANTS: usize = 40;
 
@@ -131,6 +132,9 @@ async fn resolve_inner(url: &str, selected: Option<&str>, inspect: bool) -> Resu
         Game::Poe2 => "poe2",
     };
     let (data, field) = match &link.author {
+        _ if game == Game::Poe2 && is_document_id(&slug) => {
+            (query(&link, "PobReduxDocumentById", BY_ID, json!({ "input": { "id": slug } })).await?, "userGeneratedDocumentById")
+        }
         Some(author) => {
             let by_author = if game == Game::Poe1 { BY_AUTHOR_POE1 } else { BY_AUTHOR };
             let input = json!({ "authorProfileName": crate::percent_decode(author), "slugifiedName": slug, "type": "builds" });
@@ -182,6 +186,11 @@ async fn resolve_inner(url: &str, selected: Option<&str>, inspect: bool) -> Resu
     Ok(Resolved { slug, url: page, pob_code, variants })
 }
 
+/// A build whose author gave it no link name has its document id there instead.
+fn is_document_id(slug: &str) -> bool {
+    slug.len() == 36 && slug.bytes().enumerate().all(|(i, b)| if matches!(i, 8 | 13 | 18 | 23) { b == b'-' } else { b.is_ascii_hexdigit() })
+}
+
 fn variant_ids(values: &Value) -> Vec<String> {
     let mut ids: Vec<String> = Vec::new();
     for value in values.as_array().into_iter().flatten() {
@@ -194,7 +203,7 @@ fn variant_ids(values: &Value) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{build_link, variant_ids, Link, MAX_VARIANTS};
+    use super::{build_link, is_document_id, variant_ids, Link, MAX_VARIANTS};
     use crate::game::Game;
 
     #[test]
@@ -204,6 +213,13 @@ mod tests {
         assert_eq!(ids.len(), MAX_VARIANTS);
         assert_eq!(ids[0], "v0");
         assert_eq!(variant_ids(&serde_json::json!([{ "id": "a" }, { "id": "a" }, { "id": "" }])), ["a"]);
+    }
+
+    #[test]
+    fn document_ids_are_told_from_names() {
+        assert!(is_document_id("6160d20c-877d-4cd5-8d7a-b84a607b78ec"));
+        assert!(!is_document_id("1-0-explosive-bleed-master-at-arms-duelist"));
+        assert!(!is_document_id("1-0-explosive-bleed-master-arms-duel"));
     }
 
     #[test]

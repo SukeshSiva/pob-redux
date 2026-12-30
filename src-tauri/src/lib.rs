@@ -22,6 +22,7 @@ mod agent;
 mod browser;
 mod decide;
 mod sites;
+mod sites_pane;
 mod source_net;
 mod source_reader;
 mod mobalytics;
@@ -1628,6 +1629,12 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             engine_call,
+            sites_pane::site_show,
+            sites_pane::site_area,
+            sites_pane::site_hide,
+            sites_pane::site_close,
+            sites_pane::site_go,
+            sites_pane::site_url,
             plugins::plugin_call,
             plugins::plugins_enabled,
             plugins::plugin_data_ensure,
@@ -1679,6 +1686,8 @@ pub fn run() {
             maxroll_resolve,
             economy::economy_prices,
             ggg::ggg_account,
+            ggg::ggg_accounts,
+            ggg::ggg_switch,
             ggg::ggg_sign_in,
             ggg::ggg_sign_in_cancel,
             ggg::ggg_sign_out,

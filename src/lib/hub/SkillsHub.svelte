@@ -1,0 +1,120 @@
+<script lang="ts">
+  import { build } from "$lib/state/build.svelte";
+  import GemChip from "./GemChip.svelte";
+  import { hub } from "./hub.svelte";
+  import Share from "./Share.svelte";
+  import type { SkillPick } from "./levels";
+
+  const total = $derived(hub.shown.length);
+  const mine = $derived((build.skills?.socketGroups ?? []).filter((g) => !g.mercenary).map((g) => ({ index: g.index, names: g.gems.map((x) => x.nameSpec ?? x.name ?? "") })));
+  const groupOf = (skill: string) => mine.find((g) => g.names.includes(skill));
+  const at = $derived(hub.level ?? build.info?.level ?? 1);
+  const common = $derived(hub.skills.filter((s) => s.weight / hub.weight >= hub.minShare - 1e-6));
+  const active = $derived(common.filter((s) => hub.facts[s.name]?.kind !== "spirit"));
+  const spirit = $derived(common.filter((s) => hub.facts[s.name]?.kind === "spirit"));
+  const loose = $derived(hub.shown.filter((s) => hub.level !== null && !s.snap.exact));
+  const fits = (name: string) => (hub.facts[name]?.level ?? 1) <= at;
+  const who = (by: number[]) => hub.names(hub.shown.filter((s) => by.includes(s.id)));
+</script>
+
+{#snippet block(s: SkillPick)}
+  {const own = $derived(groupOf(s.name))}
+  {const fact = $derived(hub.facts[s.name])}
+  <article class={{ later: !fits(s.name) }}>
+    <div class="skill">
+      <GemChip name={s.name} size="md" have={!!own} />
+      <span class="use"><Share n={s.by.length} of={total} heat={hub.heatOf(s.weight)} bar title={who(s.by)} /></span>
+      {#if !own && fact}<button class="btn sm" disabled={build.busy > 0} onclick={() => hub.addGem(s.name)}>Add to mine</button>{/if}
+    </div>
+    {#if !fits(s.name)}<p class="warn">Unlocks at level {fact?.level}{fact?.uncut ? ` with an ${fact.uncut}` : ""}</p>{/if}
+    {#if s.links.length}
+      <div class="links">
+        {#each s.links.slice(0, 10) as l (l.name)}
+          {const has = $derived(!!own?.names.includes(l.name))}
+          <span class="link" title={who(l.by)}>
+            <GemChip name={l.name} have={has} group={own?.index} dim={!fits(l.name)} share={total > 1 ? { n: l.by.length, of: s.by.length } : undefined}>
+              {#if own && !has && hub.facts[l.name]}<button class="btn sm ghost" disabled={build.busy > 0} aria-label={`Add ${l.name} to ${s.name}`} onclick={() => hub.addGem(l.name, own.index)}>Add</button>{/if}
+            </GemChip>
+          </span>
+        {/each}
+      </div>
+    {/if}
+  </article>
+{/snippet}
+
+<div class="page">
+  {#if !hub.watch}
+    <p class="dim">Turn the watchlist on to see what other builds run. Your own gems are in the My build column.</p>
+  {:else if !total && !hub.refs.length}
+    <p class="dim">Your watchlist is empty. Tick a world list above, or add a build on the Watchlists tab.</p>
+  {:else if !total}
+    <p class="dim">Tick a build above to see its gems.</p>
+  {:else}
+    <header>
+      <h2>{total === 1 ? hub.shown[0]!.label : `What ${total} builds run`}{hub.level === null ? "" : ` at level ${hub.level}`}</h2>
+      <p class="dim">The small number on a gem is the uncut gem level that makes it. A green level means you can use it now. A bold green name means you have it. Hover any gem for the details.</p>
+      {#if loose.length}<p class="dim" title={loose.map((s) => s.label).join("\n")}>{loose.length} of {total} have no part of their own for level {hub.level}, so the app cut their next part down to the gems that level can use.</p>{/if}
+    </header>
+    <h3>Skills</h3>
+    {#each active as s (s.name)}{@render block(s)}{:else}<p class="dim">None at this level.</p>{/each}
+    <h3>Spirit gems</h3>
+    {#each spirit as s (s.name)}{@render block(s)}{:else}<p class="dim">None at this level.</p>{/each}
+  {/if}
+</div>
+
+<style>
+  .page {
+    flex: 1;
+    min-height: 0;
+    padding: 16px;
+    overflow-y: auto;
+    font-size: var(--fs-sm);
+  }
+  h2 {
+    margin: 0;
+    font-size: var(--fs-lg);
+  }
+  h3 {
+    margin: 18px 0 8px;
+    font-size: var(--fs-md);
+  }
+  p {
+    margin: 4px 0;
+    line-height: 1.5;
+  }
+  article {
+    margin-bottom: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--line-1);
+    border-radius: var(--r-2);
+    background: var(--bg-1);
+  }
+  .skill {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+  }
+  .use {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+    color: var(--fg-2);
+  }
+  .links {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 4px 14px;
+    margin-top: 8px;
+    padding-left: 40px;
+  }
+  .link {
+    display: flex;
+    min-width: 0;
+    min-height: 26px;
+  }
+  .warn {
+    color: var(--warn);
+  }
+</style>

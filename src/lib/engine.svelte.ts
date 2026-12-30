@@ -434,6 +434,15 @@ export function gggAccount(): Promise<GggAccount | null> {
   return invoke<GggAccount | null>("ggg_account");
 }
 
+/** Every signed-in account, the active one first. */
+export function gggAccounts(): Promise<GggAccount[]> {
+  return invoke<GggAccount[]>("ggg_accounts");
+}
+
+export function gggSwitch(name: string): Promise<GggAccount | null> {
+  return invoke<GggAccount | null>("ggg_switch", { name });
+}
+
 /** Resolves to null when the user cancelled the sign-in. */
 export function gggSignIn(): Promise<GggAccount | null> {
   return invoke<GggAccount | null>("ggg_sign_in");
@@ -1492,6 +1501,35 @@ export interface Tooltip {
 }
 
 export type GemKind = "skill" | "spirit" | "support";
+
+/** What a gem is cut from. `ladder` lists the versions of its family, lowest first. */
+export interface GemFact {
+  gemId: string;
+  name: string;
+  /** The character level its uncut gem drops from. */
+  level: number;
+  tier: number;
+  kind: GemKind | "lineage";
+  uncut: string | null;
+  ladder: { gemId: string; name: string; tier: number; level: number; lineage: boolean }[];
+}
+
+/** How far the whole build can go back and forward, and what the next step each way is. */
+export interface EditHistory {
+  undo: number;
+  redo: number;
+  undoLabel: string | null;
+  redoLabel: string | null;
+}
+
+export interface ItemPreview {
+  slot: string;
+  item: string;
+  replaces: string | null;
+  delta: Record<string, { from: number; to: number }>;
+  requirementsShort: string[];
+  othersShort: string[];
+}
 
 export interface GemName {
   name: string;
@@ -2851,6 +2889,10 @@ export const engine = {
   treeClick: (id: number, opts?: { attribute?: number; confirm?: "reset" | "connect"; weaponSet?: WeaponSetMode; option?: number }) =>
     call<TreeClickResult>("tree_click", { id, ...opts }),
   switchAttribute: (id: number, attribute: number) => call<TreeState>("switch_attribute", { id, attribute }),
+  /** Records the build as it is now; without a label it becomes the state undo ends at. */
+  historyMark: (label?: string) => call<EditHistory>("history_mark", { label, reset: label === undefined }),
+  historyUndo: () => call<EditHistory>("history_undo"),
+  historyRedo: () => call<EditHistory>("history_redo"),
   treeUndo: () => call<TreeState>("tree_undo"),
   treeRedo: () => call<TreeState>("tree_redo"),
   exportTreeUrl: () => call<{ url: string }>("export_tree_url"),
@@ -2899,6 +2941,8 @@ export const engine = {
   moveGem: (groupIndex: number, from: number, to: number) => call<Skills>("move_gem", { groupIndex, from, to }),
   gemSearch: (opts: { groupIndex?: number; query?: string; onlySupports?: boolean; validOnly?: boolean; limit?: number; sortByDps?: boolean; sortByUncut?: boolean; imbued?: boolean }) =>
     call<{ gems: GemSearchRow[]; total: number; truncated: boolean; baseDps: number | null }>("gem_search", opts),
+  gemFacts: () => call<{ gems: Record<string, GemFact> }>("gem_facts"),
+  previewItem: (text: string, slot?: string) => call<ItemPreview>("preview_item", { text, slot }),
   mentionNames: () => call<{ names: MentionName[] }>("mention_names"),
   getSkillsOptions: () => call<SkillsOptions>("get_skills_options"),
   setSkillsOptions: (patch: Partial<SkillsOptions>) => call<SkillsOptions>("set_skills_options", patch),

@@ -4028,6 +4028,7 @@ dependencies = [
  "pob-engine",
  "pobredux-plugin-api",
  "pobredux-plugin-atlas",
+ "pobredux-plugin-build-blend",
  "pobredux-plugin-loot-filter",
  "pobredux-plugin-stash",
  "ptts",
@@ -4096,6 +4097,16 @@ name = "pobredux-plugin-atlas"
 version = "0.9.79"
 dependencies = [
  "pobredux-plugin-api",
+ "serde_json",
+]
+
+[[package]]
+name = "pobredux-plugin-build-blend"
+version = "0.9.79"
+dependencies = [
+ "pob-engine",
+ "pobredux-plugin-api",
+ "serde",
  "serde_json",
 ]
 

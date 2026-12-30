@@ -1,6 +1,12 @@
 <script lang="ts">
   import TreeView from "$lib/views/TreeView.svelte";
   import OverviewView from "$lib/views/OverviewView.svelte";
+  import OverviewHub from "$lib/hub/OverviewHub.svelte";
+  import WatchlistsView from "$lib/hub/WatchlistsView.svelte";
+  import SkillsHub from "$lib/hub/SkillsHub.svelte";
+  import GearHub from "$lib/hub/GearHub.svelte";
+  import WatchBar from "$lib/hub/WatchBar.svelte";
+  import { hub } from "$lib/hub/hub.svelte";
   import SkillsView from "$lib/views/SkillsView.svelte";
   import ItemsView from "$lib/views/ItemsView.svelte";
   import CalcsView from "$lib/views/CalcsView.svelte";
@@ -23,15 +29,22 @@
 
 <div class="module" {@attach scope.attach}>
   {#if view === "overview"}
-    <OverviewView />
+    {#if hub.advanced.overview}<OverviewView />{:else}<OverviewHub />{/if}
+  {:else if view === "watch"}
+    <WatchlistsView />
   {:else if view === "tree"}
+    <WatchBar view="tree" />
     <TreeView />
   {:else if view === "skills"}
-    <SkillsView />
+    <WatchBar view="skills" />
+    {#if hub.advanced.skills}<SkillsView />{:else}<SkillsHub />{/if}
   {:else if view === "items"}
-    {#key build.info?.generation}
-      <ItemsView />
-    {/key}
+    <WatchBar view="items" />
+    {#if hub.advanced.items}
+      {#key build.info?.generation}
+        <ItemsView />
+      {/key}
+    {:else}<GearHub />{/if}
   {:else if view === "calcs"}
     <CalcsView />
   {:else if view === "config"}

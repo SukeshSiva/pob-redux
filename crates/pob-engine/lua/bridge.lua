@@ -1060,6 +1060,11 @@ M.code_game = function(p)
 	return { game = game }
 end
 
+M.code_xml = function(p)
+	if not p or type(p.code) ~= "string" or p.code == "" then error("params.code is required", 0) end
+	return { xml = decodeCode(p.code) }
+end
+
 M.load_build_file = function(p)
 	if not p or type(p.path) ~= "string" then
 		error("params.path is required", 0)
@@ -4540,6 +4545,74 @@ M.tree_redo = function()
 	return M.get_tree_state()
 end
 
+-- One undo for the whole build. PoB keeps a separate, capped history per tab, so a gem change and a passive change
+-- could only be undone from two places. A step holds every tab's state; steps are kept until another build opens.
+M._history = { build = nil, steps = {}, at = 0 }
+
+function M._history.capture(label)
+	return {
+		label = label,
+		spec = build.spec,
+		tree = build.spec:CreateUndoState(),
+		skills = build.skillsTab:CreateUndoState(),
+		items = build.itemsTab:CreateUndoState(),
+		config = build.configTab:CreateUndoState(),
+		level = build.characterLevel,
+		auto = build.characterLevelAutoMode,
+	}
+end
+
+function M._history.info()
+	local h = M._history
+	local now, ahead = h.steps[h.at], h.steps[h.at + 1]
+	return { undo = math.max(0, h.at - 1), redo = #h.steps - h.at, undoLabel = h.at > 1 and opt(now.label) or null, redoLabel = ahead and opt(ahead.label) or null }
+end
+
+-- Records the build as it is now. The first call for a build is the state undo ends at.
+M.history_mark = function(p)
+	ensureBuild()
+	local h = M._history
+	if h.build ~= build or (p and p.reset) then h.build, h.steps, h.at, h.moved = build, {}, 0, false end
+	if h.moved then
+		h.moved = false
+	else
+		for i = #h.steps, h.at + 1, -1 do h.steps[i] = nil end
+		h.at = h.at + 1
+		h.steps[h.at] = M._history.capture(p and p.label)
+	end
+	local info = M._history.info()
+	if p and p.measure then
+		collectgarbage("collect")
+		info.kb = collectgarbage("count")
+	end
+	return info
+end
+
+function M._history.go(to)
+	ensureBuild()
+	local h = M._history
+	local step = h.build == build and h.steps[to]
+	if not step then return M._history.info() end
+	for i, spec in ipairs(build.treeTab.specList) do
+		if spec == step.spec and i ~= build.treeTab.activeSpec then build.treeTab:SetActiveSpec(i) end
+	end
+	build.characterLevel = step.level
+	build.characterLevelAutoMode = step.auto
+	build.itemsTab:RestoreUndoState(step.items)
+	if build.spec == step.spec then build.spec:RestoreUndoState(step.tree) end
+	build.skillsTab:RestoreUndoState(step.skills)
+	build.configTab:RestoreUndoState(step.config)
+	build.configTab:BuildModList()
+	h.at = to
+	h.moved = true
+	refresh()
+	-- Restoring hands the saved tables to the tabs, so the step needs copies of its own again.
+	h.steps[to] = M._history.capture(step.label)
+	return M._history.info()
+end
+M.history_undo = function() return M._history.go(M._history.at - 1) end
+M.history_redo = function() return M._history.go(M._history.at + 1) end
+
 M.reset_tree = function()
 	ensureBuild()
 	build.spec:ResetNodes(true)
@@ -6670,6 +6743,55 @@ end
 
 -- Gem picker: name/tag search plus per-group support validity, PoB's colours,
 -- optional DPS-impact scoring and ordering.
+-- Every version of a gem's family with the uncut gem that makes it, lowest first: Rage I, Rage II, Rage III.
+function gemUtil.gemLadder(gemData)
+	local family = IS_POE2 and gemData.grantedEffect.support and gemData.gemFamily
+	local out = array({})
+	if type(family) ~= "string" or family == "" then return out end
+	for gemId, gd in pairs(data.gems) do
+		local ge = gd.grantedEffect
+		if gd.gemFamily == family and ge and ge.support and not ge.hidden and not ge.legacy then
+			out[#out + 1] = { gemId = gemId, name = gd.name, tier = gd.Tier or 0, level = gemUtil.gemReqLevel(gd.Tier, gd) or 1, lineage = gemUtil.isLineageSupport(gd) }
+		end
+	end
+	table.sort(out, function(a, b)
+		if a.level ~= b.level then return a.level < b.level end
+		return a.name < b.name
+	end)
+	return out
+end
+
+function gemUtil.gemFact(gemId, gemData)
+	local ge = gemData.grantedEffect
+	local tier = gemData.Tier or 0
+	local lineage = gemUtil.isLineageSupport(gemData)
+	return {
+		gemId = gemId,
+		name = gemData.name,
+		level = gemUtil.gemReqLevel(gemData.Tier, gemData) or 1,
+		tier = tier,
+		kind = lineage and "lineage" or ge.support and "support" or IS_POE2 and tier >= 1 and tier % 2 == 0 and "spirit" or "skill",
+		uncut = opt(gemUtil.uncutGem(gemData)),
+		ladder = gemUtil.gemLadder(gemData),
+	}
+end
+
+-- What each named gem (or each gem in the game) is cut from and the character level that drops from.
+M.gem_facts = function(p)
+	local wanted, out = nil, {}
+	if p and type(p.names) == "table" then
+		wanted = {}
+		for _, name in ipairs(p.names) do wanted[name] = true end
+	end
+	for gemId, gemData in pairs(data.gems) do
+		local ge = gemData.grantedEffect
+		if ge and not ge.hidden and (not wanted or wanted[gemData.name]) and not (out[gemData.name] and ge.legacy) then
+			out[gemData.name] = gemUtil.gemFact(gemId, gemData)
+		end
+	end
+	return { gems = out }
+end
+
 M.gem_search = function(p)
 	ensureBuild()
 	p = p or {}
@@ -6928,6 +7050,27 @@ M.gem_tooltip = function(p)
 		else
 			lines[#lines + 1] = l
 		end
+	end
+	-- The question a player has first: what do I need to have this. It goes right under the name.
+	if uncut or gem.gemData and gemUtil.isLineageSupport(gem.gemData) then
+		local gd = gem.gemData
+		local need = gemUtil.gemReqLevel(gd.Tier, gd) or 1
+		local have = build.characterLevel or 1
+		local top = {}
+		local function say(text) top[#top + 1] = { size = 16, text = text, center = true } end
+		say("^xFFD27F" .. (uncut and ("Unlock with: " .. uncut .. " or higher") or "Lineage support: drops as itself, no uncut gem makes it"))
+		say(have >= need and "^x7FD98AYou can have this at your level (" .. need .. "+)" or "^xE0705ADrops from about level " .. need .. "; you are level " .. have)
+		local ladder = gemUtil.gemLadder(gd)
+		if #ladder > 1 then
+			local steps = {}
+			for _, step in ipairs(ladder) do
+				steps[#steps + 1] = (step.name == gd.name and "^xFFFFFF" or "^x9A9A9A") .. step.name .. ": " .. (step.lineage and "lineage" or "uncut level " .. step.tier)
+			end
+			say(table.concat(steps, "^x9A9A9A  >  "))
+		end
+		local at = 1
+		while at < #lines and lines[at].sep ~= true do at = at + 1 end
+		for n = #top, 1, -1 do table.insert(lines, at, top[n]) end
 	end
 	out.lines = lines
 	return out
@@ -16505,6 +16648,7 @@ function cmpUtil.compareMeta(c)
 	return {
 		label = c.label,
 		className = spec and spec.curClassName or null,
+		treeVersion = spec and spec.treeVersion or null,
 		ascendClassName = (spec and spec.curAscendClassName ~= "None") and spec.curAscendClassName or null,
 		level = e.characterLevel,
 	}
@@ -16658,7 +16802,7 @@ M.compare_items = function(p)
 					label = opt(slot.label),
 					nodeId = opt(slot.nodeId),
 					mine = mineItem and { name = mineItem.name, rarity = opt(mineItem.rarity) } or null,
-					theirs = theirItem and { name = theirItem.name, rarity = opt(theirItem.rarity) } or null,
+					theirs = theirItem and { name = theirItem.name, rarity = opt(theirItem.rarity), base = opt(theirItem.baseName) } or null,
 					same = same,
 				}
 			end
@@ -16893,7 +17037,7 @@ M.compare_skills = function(p)
 				enabled = gem.enabled ~= false,
 			}
 		end
-		return { label = group.displayLabel or group.label or "", slot = opt(group.slot), enabled = group.enabled ~= false, gems = gems }
+		return { label = group.displayLabel or group.label or "", slot = opt(group.slot), source = opt(group.source), enabled = group.enabled ~= false, gems = gems }
 	end
 	local function key(group)
 		if not group then return "" end
@@ -17051,6 +17195,7 @@ function cmpUtil.reportItems()
 				slot = name,
 				mine = a and a.name or null,
 				theirs = b and b.name or null,
+				theirsBase = b and opt(b.baseName) or null,
 				theirsText = b and ((b.raw or b:BuildRaw()):gsub("Unique ID: [^\n]*\n", "")) or null,
 			}
 		end

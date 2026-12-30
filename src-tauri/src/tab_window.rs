@@ -7,7 +7,7 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 pub const PREFIX: &str = "tab-";
 
 /// Every tab but Builds: opening a build there changes every window.
-const VIEWS: [&str; 10] = ["overview", "tree", "skills", "items", "calcs", "config", "notes", "party", "tools", "compare"];
+const VIEWS: [&str; 11] = ["overview", "watch", "tree", "skills", "items", "calcs", "config", "notes", "party", "tools", "compare"];
 const MIN: (f64, f64) = (480.0, 360.0);
 const DEFAULT: (f64, f64) = (1100.0, 760.0);
 const SIDEBAR: &str = "sidebar";
@@ -39,7 +39,7 @@ pub async fn tab_window_open(app: AppHandle, view: String, bounds: Option<Bounds
     }
     let (width, height) = bounds.as_ref().map_or(default, |b| (b.width.max(min.0), b.height.max(min.1)));
     let builder = crate::window_frame::framed(WebviewWindowBuilder::new(&app, &label, WebviewUrl::default()))
-        .title("PoB Redux")
+        .title("PoB Exilodus")
         .min_inner_size(min.0, min.1)
         .inner_size(width, height)
         .background_color(tauri::window::Color(11, 11, 12, 255));
