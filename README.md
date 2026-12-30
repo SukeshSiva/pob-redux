@@ -1,3 +1,25 @@
+# <img src="design/exilodus.svg" width="40" alt=""> PoB Exilodus
+
+*Exile plus exodus: the way out of someone else's build and into your own.*
+
+A fork of [PoB Redux](https://github.com/pobredux/pob-redux) for Path of Exile 2 that puts other people's builds next to
+yours, so you can see what they agree on and make your own.
+
+- **Watchlists**: guides and shared builds side by side, plus an average of the public guides for each way to play your class
+- **Skill tree heatmap** over the game's own art, or how many builds take each passive. Show your own tree in white and suggested passives in blue
+- **Stepping stones**: any build split by act, every 5 or 10 levels, or maps, whatever its author did
+- **Skills and Items**: what those builds use at a level, what you already have, and what each change does to your damage
+- **Your plan**: edit everything with live numbers and unlimited undo, keep named versions, and let the app try improvements
+- **Websites** as bookmarks that open inside the app
+
+**Get it:** download the zip from [Releases](../../releases), unpack it and run `pob-redux.exe` (Windows 10 or 11, not signed).
+It reads the same build files as Path of Building. What comes next is in the [roadmap](plugins/build-blend/ROADMAP.md).
+
+The calculation code is Path of Building Community's, the app underneath is PoB Redux, both MIT. This fork is not made or
+supported by either of them, or by Grinding Gear Games. Report problems with it here, not there. The original readme follows.
+
+---
+
 # PoB Redux
 
 **English** · [Türkçe](README.tr.md)

@@ -66,7 +66,7 @@
     <h2>Yours</h2>
     <p class="dim">Builds you added yourself. Whatever is ticked here or below shows up on the Tree, Skills and Items tabs.</p>
     <form onsubmit={(e) => { e.preventDefault(); void add(); }}>
-      <input class="input" bind:value={link} disabled={!!hub.busy} placeholder="Paste a Mobalytics, Maxroll, pobb.in or poe.ninja character link, or a build code" />
+      <input class="input" bind:value={link} disabled={!!hub.busy} placeholder="Paste a Mobalytics, Maxroll, pobb.in or shared poe.ninja PoB link, or a build code" />
       <button class="btn primary" disabled={!!hub.busy}>{link.trim() ? "Add" : "Paste and add"}</button>
       <button type="button" class="btn" disabled={!!hub.busy} onclick={files}>Choose files</button>
       <button type="button" class="btn" disabled={!!hub.busy || !hub.refs.some(linked)} onclick={() => hub.refresh(hub.refs)}><Icon name="arrows-clockwise" size={13} /> Refresh all</button>
