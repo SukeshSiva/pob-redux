@@ -776,7 +776,7 @@
       match: matches,
       cmp: pathView ? pathView.goal : (compareAlloc ?? hub.single),
       heat: powerOn && power !== null ? power : pathView ? null : hub.heat,
-      marks: (hub.markMine || nextIds) && !pathView && !powerOn ? { mine: hub.markMine, next: nextIds } : null,
+      marks: pathView || powerOn ? null : marks,
       radii: jewelRadii,
       keystoneRadii: build.tree?.keystoneRadii ?? [],
       unalloc: powerOn ? 1 : UNALLOC_ALPHA[ui.treeUnalloc],
@@ -784,6 +784,8 @@
   }
   /** What the app would take next, for the blue marks. */
   const nextIds = $derived(hub.markNext && hub.watch ? new Set(next.picks.slice(0, 6).flatMap((p) => p.path)) : null);
+  // One object until something changes: the layers are rebuilt when it does.
+  const marks = $derived(hub.markMine || nextIds ? { mine: hub.markMine, next: nextIds } : null);
   $effect(() => {
     if (!hub.markNext) return;
     void build.rev;
@@ -847,7 +849,7 @@
   // Blitting tiles magnified past this looks soft, so they are redrawn.
   const ZOOM_BAND = 1.7;
   function layerKey(S: Scene): unknown[] {
-    return [dpr, model, S.alloc, S.granted, S.ws, S.mode, overrides, S.sockets, S.coinLit, S.asc, S.cls, S.cmp, S.heat, S.unalloc];
+    return [dpr, model, S.alloc, S.granted, S.ws, S.mode, overrides, S.sockets, S.coinLit, S.asc, S.cls, S.cmp, S.heat, S.marks, S.unalloc];
   }
   // Zooming back by the same steps lands a rounding error away from the scale the old tiles were drawn at.
   function snapScale(s: number): number {
@@ -2697,8 +2699,7 @@
     hub.heat;
     hub.single;
     hub.counts;
-    hub.markMine;
-    nextIds;
+    marks;
     pathView;
     ui.treeUnalloc;
     powerOn;

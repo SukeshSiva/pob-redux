@@ -20,8 +20,8 @@
   const my = $derived(build.info?.level ?? 1);
 </script>
 
-{#snippet own(list: Reference[], name: string, app: boolean)}
-  <div class={["group", { app }]}>
+{#snippet own(list: Reference[], name: string, pick: boolean)}
+  <div class={["group", { pick }]}>
     <button class="who" title={`Click to ${list.every((r) => r.on) ? "clear" : "tick"} all of these`} onclick={() => hub.all(!list.every((r) => r.on), list)}>{name}</button>
     {#each list as r (r.id)}
       <button class={["chip", { on: r.on }]} aria-pressed={r.on} title="Click to show or hide. Double-click to show only this one." onclick={() => hub.toggle(r.id)} ondblclick={() => solo(r.id)}>{r.label}</button>
@@ -33,17 +33,15 @@
   <label class="onoff"><input type="checkbox" checked={hub.watch} onchange={(e) => hub.setWatch(e.currentTarget.checked)} /> <b>Watchlist</b></label>
   {#if hub.watch}
     {#if hub.yours.length}{@render own(hub.yours, "Yours", false)}{:else}<button class="btn sm" onclick={() => goTo("watch")}>Add your own builds</button>{/if}
-    {#if world.styles.length || hub.picked.length}
+    {#if world.styles.length}
       <div class="group app">
         <button class="who" title="Click to tick or clear every world list" onclick={() => hub.allWorld(!world.styles.every((s) => world.isOn(s.key)))}>From the app</button>
         {#each world.styles as s (s.key)}
           <button class={["chip", { on: world.isOn(s.key) }]} aria-pressed={world.isOn(s.key)} title={`What ${s.guides.length} public ${s.guides.length === 1 ? "guide does" : "guides do"} on average: ${s.guides.map((g) => g.author).join(", ")}`} onclick={() => hub.toggleWorld(s.key)}>{s.name}{world.busy === s.key ? "..." : ""}</button>
         {/each}
-        {#each hub.picked as r (r.id)}
-          <button class={["chip", { on: r.on }]} aria-pressed={r.on} title="A pick you added" onclick={() => hub.toggle(r.id)} ondblclick={() => solo(r.id)}>{r.label}</button>
-        {/each}
       </div>
     {/if}
+    {#if hub.picked.length}{@render own(hub.picked, hub.pickTitle, true)}{/if}
     {#if hub.shown.length}
       <div class="tools">
         {#if view === "tree"}
@@ -118,6 +116,10 @@
   .group.app {
     border-color: var(--from-app);
     --own: var(--from-app);
+  }
+  .group.pick {
+    border-color: var(--from-picks);
+    --own: var(--from-picks);
   }
   .who {
     padding: 0 4px 0 0;

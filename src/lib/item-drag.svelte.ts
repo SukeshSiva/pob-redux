@@ -1,17 +1,19 @@
 import { isMac } from "$lib/keys";
 
-type DragArt = { name: string; baseName: string | null; rarity: string | null };
+type DragArt = { name: string; baseName: string | null; rarity: string | null; /** Shown as it is, for what is not an item. */ icon?: string; /** Text to show in place of art. */ label?: string };
 
 export type ItemDragSource = {
   itemId: number;
   art: DragArt;
   from: string | null;
   fits: readonly string[];
+  /** For targets that can't be listed up front. */
+  ok?: (slot: string) => boolean;
   start?: () => void;
   drop: (to: string, copy: boolean) => void;
 };
 
-type Drag = { itemId: number; art: DragArt; from: string | null; fits: ReadonlySet<string>; x: number; y: number; copy: boolean; over: string | null };
+type Drag = { itemId: number; art: DragArt; from: string | null; fits: ReadonlySet<string>; ok?: (slot: string) => boolean; x: number; y: number; copy: boolean; over: string | null };
 
 export const itemDrag = $state<{ current: Drag | null }>({ current: null });
 
@@ -26,7 +28,7 @@ function slotAt(x: number, y: number): string | null {
 }
 
 export function canDrop(drag: Drag, slot: string): boolean {
-  return drag.fits.has(slot) && slot !== drag.from;
+  return (drag.fits.has(slot) || !!drag.ok?.(slot)) && slot !== drag.from;
 }
 
 export function startItemDrag(event: PointerEvent, source: ItemDragSource) {
@@ -44,7 +46,7 @@ export function startItemDrag(event: PointerEvent, source: ItemDragSource) {
       source.start?.();
       if (handle.isConnected) handle.setPointerCapture(pointerId);
       document.documentElement.classList.add("item-dragging");
-      itemDrag.current = { itemId: source.itemId, art: source.art, from: source.from, fits: new Set(source.fits), x: 0, y: 0, copy: false, over: null };
+      itemDrag.current = { itemId: source.itemId, art: source.art, from: source.from, fits: new Set(source.fits), ok: source.ok, x: 0, y: 0, copy: false, over: null };
       drag = itemDrag.current;
     }
     drag.x = e.clientX;

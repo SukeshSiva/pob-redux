@@ -1,16 +1,18 @@
 import { invoke } from "@tauri-apps/api/core";
 import { untrack } from "svelte";
-import { appPaths, communityApi, engine, gggCharacter, type EditHistory, type GemFact } from "$lib/engine.svelte";
+import { innerWidth } from "svelte/reactivity/window";
+import { appPaths, communityApi, engine, gggCharacter, listGameBuilds, writeTextFile, type EditHistory, type GemFact } from "$lib/engine.svelte";
 import { formatNumber } from "$lib/i18n/format";
 import { build } from "$lib/state/build.svelte";
 import { chat } from "$lib/state/chat.svelte";
 import { confirm } from "$lib/state/confirm.svelte";
 import { game } from "$lib/state/game.svelte";
+import { AUTHOR_KEY, planner } from "$lib/state/planner.svelte";
 import { ggg } from "$lib/state/ggg.svelte";
 import { stripPobText } from "$lib/pobtext";
 import type { ShareHeat } from "$lib/tree/scene";
 import type { TreeModel } from "$lib/tree/model";
-import { ascendancyAt, pointsAt, stepped, STEPS, type StepMode } from "./steps";
+import { ascendancyAt, nodeLevels, pointsAt, stepped, STEPS, type StepMode } from "./steps";
 import { blendSkills, countNodes, heatAt, heatShare, nodeShare, type Snapshot } from "./levels";
 import { find, fromCommunity, type Found } from "./links";
 import { candidates, curate, GUIDES, type Candidate } from "./curate";
@@ -77,6 +79,10 @@ class Hub {
   watch = $state(true);
   /** The My build column is open. */
   mine = $state(true);
+  /** The In game now column is open. Where the window has no room for three, it and My build take turns. */
+  private live = $state(true);
+  private readonly wide = $derived((innerWidth.current ?? 1920) >= 1400);
+  readonly liveOpen = $derived(this.live && (this.wide || !this.mine));
   /** Views showing PoB's own full screen in place of the simple one. */
   advanced = $state<Record<string, boolean>>({});
   /** How the tree shows the watchlist: lines by popularity against yours, or PoB's tree with "3/4" on each passive. */
@@ -102,13 +108,15 @@ class Hub {
   private suggested = $state.raw<string[] | null>(null);
   /** A world list or a pick the app suggested, and not a build the user brought. */
   byApp = (r: { id: number; source: string }) => r.id < 0 || !!this.suggested?.includes(r.source);
+  /** Whose a build is: one you added, one of the app's own lists, or a top pick you took. */
+  whose = (r: { id: number; source: string }): "yours" | "app" | "pick" => (r.id < 0 ? "app" : this.byApp(r) ? "pick" : "yours");
   /** Names for a hover text, the user's own first. */
   names(refs: { label: string; ref: { id: number; source: string } }[]) {
-    const part = (title: string, app: boolean) => {
-      const list = refs.filter((r) => this.byApp(r.ref) === app).map((r) => `  ${r.label}`);
+    const part = (title: string, whose: string) => {
+      const list = refs.filter((r) => this.whose(r.ref) === whose).map((r) => `  ${r.label}`);
       return list.length ? [title, ...list] : [];
     };
-    return [...part("Yours", false), ...part("From the app", true)].join("\n");
+    return [...part("Yours", "yours"), ...part("From the app", "app"), ...part(this.pickTitle, "pick")].join("\n");
   }
 
   constructor() {
@@ -116,6 +124,7 @@ class Hub {
       const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}");
       if (typeof saved.watch === "boolean") this.watch = saved.watch;
       if (typeof saved.mine === "boolean") this.mine = saved.mine;
+      if (typeof saved.live === "boolean") this.live = saved.live;
       if (saved.advanced && typeof saved.advanced === "object") this.advanced = saved.advanced;
       if (saved.steps in STEPS) this.steps = saved.steps;
       this.markMine = saved.markMine === true;
@@ -129,7 +138,7 @@ class Hub {
   }
 
   private keep() {
-    localStorage.setItem(KEY, JSON.stringify({ watch: this.watch, mine: this.mine, advanced: this.advanced, level: this.level, atMine: this.atMine, steps: this.steps, markMine: this.markMine, markNext: this.markNext, look: this.look, stars: this.stars, suggested: this.suggested }));
+    localStorage.setItem(KEY, JSON.stringify({ watch: this.watch, mine: this.mine, live: this.live, advanced: this.advanced, level: this.level, atMine: this.atMine, steps: this.steps, markMine: this.markMine, markNext: this.markNext, look: this.look, stars: this.stars, suggested: this.suggested }));
   }
   setWatch(on: boolean) {
     this.watch = on;
@@ -137,6 +146,11 @@ class Hub {
   }
   setMine(on: boolean) {
     this.mine = on;
+    this.keep();
+  }
+  setLive(on: boolean) {
+    this.live = on;
+    if (on && !this.wide) this.mine = false;
     this.keep();
   }
   setAdvanced(view: string, on: boolean) {
@@ -250,22 +264,39 @@ class Hub {
     const extra = pts.max - pointsAt(100);
     return { main: pointsAt(level) + extra - pts.used, ascendancy: Math.max(0, Math.min(pts.ascMax, ascendancyAt(level)) - pts.ascUsed) };
   });
+  readonly pickTitle = $derived(`Top picks for ${this.ascendancy ?? "your class"}`);
   readonly owner = $derived(this.character ? fileName(this.character.name) : null);
+  /** The character's projects, by folder name; each holds the versions of one idea. */
+  projects = $state.raw<string[]>([]);
+  /** The project last worked in, for while the character itself is open. */
+  private lastProject = $state<string | null>(null);
+  readonly project = $derived.by(() => {
+    const at = this.plan ? this.plan.project : this.lastProject;
+    return at && this.projects.includes(at) ? at : null;
+  });
+  versions = (project: string | null) => this.myPlans.filter((p) => p.project === project);
   readonly myPlans = $derived(this.plans.filter((p) => (p.owner === null || p.owner === this.owner) && !p.name.endsWith(ENHANCED)));
   readonly file = $derived(build.info?.file ?? null);
   readonly inGame = $derived(!!this.owner && same(this.file, `${this.builds}/My character/${this.owner}.xml`));
   readonly plan = $derived(this.plans.find((p) => same(p.path, this.file)) ?? null);
   readonly enhanced = $derived(this.plan?.name.endsWith(ENHANCED) ?? false);
   /** The hand-made plan behind the open one, and its enhanced copy. */
-  readonly base = $derived(this.plan && this.enhanced ? (this.plans.find((p) => p.owner === this.plan!.owner && p.name + ENHANCED === this.plan!.name) ?? null) : this.plan);
-  readonly twin = $derived(this.base ? (this.plans.find((p) => p.owner === this.base!.owner && p.name === this.base!.name + ENHANCED) ?? null) : null);
+  readonly base = $derived(this.plan && this.enhanced ? (this.plans.find((p) => p.owner === this.plan!.owner && p.project === this.plan!.project && p.name + ENHANCED === this.plan!.name) ?? null) : this.plan);
+  private twinOf = (b: Plan) => this.plans.find((p) => p.owner === b.owner && p.project === b.project && p.name === b.name + ENHANCED) ?? null;
+  readonly twin = $derived(this.base ? this.twinOf(this.base) : null);
 
   call<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
     return invoke<T>("plugin_call", { plugin: "build-blend", command, args: { builds: this.builds, ...args } });
   }
 
   private take(next: HubState) {
+    const owner = this.owner;
     this.state = next;
+    if (owner !== null && owner !== this.owner) {
+      this.projects = [];
+      this.lastProject = null;
+      void this.reloadPlans().catch(() => {});
+    }
     if (next.problems?.length) this.problems = [...this.problems, ...next.problems];
   }
 
@@ -299,20 +330,76 @@ class Hub {
         const key = build.loaded ? `${build.info?.generation}:${build.rev}` : null;
         if (key) untrack(() => void this.measure());
       });
+      // Whatever changes the build the game shows, or its name, goes to the game's copy.
+      $effect(() => {
+        void [build.info?.generation, build.rev, this.plan?.path, this.model];
+        if (this.inPlanner) untrack(() => this.keepGame());
+      });
       $effect(() => {
         if (ggg.account && this.character) untrack(() => void this.autoSync());
       });
       $effect(() => {
-        const timer = setInterval(() => void this.autoSync(), 60_000);
-        return () => clearInterval(timer);
+        const at = this.plan?.project;
+        if (at !== undefined) untrack(() => (this.lastProject = at));
+      });
+      $effect(() => {
+        if (!this.ready || !this.owner || this.busy) return;
+        const key = `${this.owner}/${this.project ?? ""}`;
+        const ticks = { refs: this.refs.filter((r) => r.on).map((r) => r.id), world: world.on };
+        untrack(() => this.followProject(key, ticks));
+      });
+      $effect(() => {
+        const look = () => void this.autoSync();
+        const timer = setInterval(look, 30_000);
+        // Coming back from the game is when there is something new to see.
+        window.addEventListener("focus", look);
+        return () => {
+          clearInterval(timer);
+          window.removeEventListener("focus", look);
+        };
       });
     });
+  }
+
+  /** The plans and the watchlist are both read, so what is ticked belongs to a project. */
+  private ready = $state(false);
+  private ticksOf = "";
+  /** Every project keeps its own ticks: they come back with it, whichever of its builds is open. A new one starts with those of the last. */
+  private followProject(key: string, ticks: { refs: number[]; world: string[] }) {
+    const store = `${KEY}-ticks`;
+    let all: Record<string, { refs: number[]; world: string[] }> = {};
+    try {
+      all = JSON.parse(localStorage.getItem(store) ?? "{}");
+    } catch {}
+    const known = all[key];
+    if (key !== this.ticksOf) {
+      this.ticksOf = key;
+      if (known) {
+        const on = new Set(known.refs);
+        this.all(true, this.refs.filter((r) => on.has(r.id)));
+        this.all(false, this.refs.filter((r) => !on.has(r.id)));
+        if (known.world.join() !== world.on.join()) {
+          world.set(known.world);
+          void this.loadWorld();
+        }
+        return;
+      }
+    }
+    localStorage.setItem(store, JSON.stringify({ ...all, [key]: ticks }));
+  }
+  private moveTicks(from: string, to: string | null) {
+    const store = `${KEY}-ticks`;
+    try {
+      const { [`${this.owner}/${from}`]: ticks, ...rest } = JSON.parse(localStorage.getItem(store) ?? "{}");
+      localStorage.setItem(store, JSON.stringify(to && ticks ? { ...rest, [`${this.owner}/${to}`]: ticks } : rest));
+    } catch {}
   }
 
   private opened = "";
   private async open(g: string) {
     if (this.opened === g) return;
     this.opened = g;
+    this.ready = false;
     this.state = null;
     this.top = null;
     this.topFor = undefined;
@@ -329,6 +416,7 @@ class Hub {
         this.suggested = this.refs.filter((r) => r.source.startsWith("community:") || GUIDES.some((g) => g.url === r.source)).map((r) => r.source);
         this.keep();
       }
+      this.ready = true;
       void this.fillStages();
     } catch (e) {
       this.problems = [message(e)];
@@ -348,7 +436,7 @@ class Hub {
   }
 
   async reloadPlans() {
-    this.plans = await this.call<Plan[]>("plans");
+    [this.plans, this.projects] = await Promise.all([this.call<Plan[]>("plans"), this.owner ? this.call<string[]>("projects", { owner: this.owner }) : []]);
   }
 
   // --- numbers that follow every edit
@@ -405,14 +493,65 @@ class Hub {
     return what === null ? Promise.resolve(undefined) : this.edit(`Redid: ${what.replace(/^(Undid|Redid): /, "")}`, () => engine.historyRedo());
   }
 
-  /** Adds a gem by name: a support to `group`, anything else as a skill of its own. */
-  addGem(name: string, group?: number) {
-    const fact = this.facts[name];
-    if (!fact) return Promise.resolve(undefined);
-    return this.edit(`Added ${name}`, async () => {
-      const at = group ?? (await engine.addSocketGroup()).groupIndex;
-      return engine.addGem(at, fact.gemId);
+  // --- the one file the game shows
+
+  /** By character: the file in the game's Build Planner, and the build that is in it. */
+  private games = $state<Record<string, { target: string; plan: string }>>(JSON.parse(localStorage.getItem(`${KEY}-game`) ?? "{}"));
+  private readonly game = $derived(this.owner ? (this.games[this.owner] ?? null) : null);
+  /** The open build is the one the game shows, so every change goes there. */
+  readonly inPlanner = $derived(!!this.plan && same(this.game?.plan, this.plan.path));
+  /** Another build of this character is the one in the game now. */
+  readonly planned = $derived(this.game ? (this.plans.find((p) => same(p.path, this.game!.plan)) ?? null) : null);
+  private setGame(target: string, plan: string) {
+    this.games = { ...this.games, [this.owner!]: { target, plan } };
+    localStorage.setItem(`${KEY}-game`, JSON.stringify(this.games));
+  }
+
+  /** The level each passive is for: what the character has first, then outwards from it, a point at a time. */
+  private guide(): [number, number][] {
+    const [ids, nodes] = [build.tree?.allocatedNodes ?? [], this.model?.version === build.tree?.treeVersion ? this.model?.nodes : null];
+    if (!nodes) return [];
+    return nodeLevels(ids, nodes, new Set(this.character?.nodes ?? []), build.info?.level ?? 100);
+  }
+  private async writeGame(target: string) {
+    const plan = this.plan!;
+    const r = await build.run(() => engine.exportGameBuild({ mode: "current", levels: true, guide: this.guide(), name: plan.project ? `${plan.project} - ${plan.name}` : plan.name, author: localStorage.getItem(AUTHOR_KEY) || undefined }), { sync: false, user: false });
+    if (!r?.files[0]) throw new Error(build.error ?? "the build could not be written");
+    if (r.files[0].json === this.sent) return;
+    await writeTextFile(target, r.files[0].json);
+    this.sent = r.files[0].json;
+  }
+  private sent = "";
+  /** Puts the open build in the character's one file in the game, in place of the build that was there. */
+  sendToGame() {
+    return this.work("Sending to the game", async () => {
+      const [plan, owner] = [this.plan, this.owner];
+      if (!plan || !owner) throw new Error("make a build from your character first.");
+      let target = this.game?.target;
+      if (!target) {
+        const { dir, builds } = await listGameBuilds();
+        const taken = new Set(builds.map((b) => b.path.replace(/^.*[\\/]/, "").toLowerCase()));
+        let name = `${owner}.build`;
+        for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${owner} (${n}).build`;
+        target = `${dir}/${name}`;
+      }
+      await this.writeGame(target);
+      // Before, each plan had a file of its own that only followed a save.
+      planner.setLink(plan.path, null);
+      this.setGame(target, plan.path);
+      build.say(`${plan.name} is in the game's Build Planner as ${target.replace(/^.*[\\/]/, "")}. Every change you make goes there too.`);
     });
+  }
+  private gameTimer: ReturnType<typeof setTimeout> | undefined;
+  private keepGame() {
+    clearTimeout(this.gameTimer);
+    if (!this.inPlanner) return;
+    const path = this.plan!.path;
+    this.gameTimer = setTimeout(() => {
+      if (!this.inPlanner || !same(this.plan?.path, path)) return;
+      if (build.busy > 0) return this.keepGame();
+      this.writeGame(this.game!.target).catch((e: unknown) => (this.problems = [`The game's copy could not be updated: ${message(e)}`]));
+    }, 1200);
   }
 
   /** The skills damage can be measured on. */
@@ -587,16 +726,16 @@ class Hub {
     } else await this.work(`Getting ${name}`, run);
   }
 
+  /** Keeps the character as it is in the game. Read on an engine of its own, so a build being worked on is left alone. */
   private autoSync() {
     const c = this.character;
-    if (!c || !ggg.account || this.busy || build.busy > 0 || build.info?.unsaved) return;
+    if (!c || !ggg.account || this.busy || build.busy > 0 || (this.inGame && build.info?.unsaved)) return;
     if (c.account && c.account !== ggg.account.name) return;
-    if (Date.now() - c.syncedAt > (this.synced ? 15 * 60_000 : FRESH)) {
-      this.synced = true;
-      void this.sync(c.name, true);
-    }
+    if (Date.now() - Math.max(c.syncedAt, this.triedAt) < FRESH) return;
+    this.triedAt = Date.now();
+    void this.sync(c.name, true);
   }
-  private synced = false;
+  private triedAt = 0;
 
   pick = (name: string, account: string | null) =>
     this.work("Switching character", async () => {
@@ -614,10 +753,10 @@ class Hub {
   }
   openCharacter = () => (this.owner ? this.load(`${this.builds}/My character/${this.owner}.xml`) : Promise.resolve(false));
 
-  /** A free name after `base`: "Bleed 2" follows "Bleed". */
-  nextName(base: string) {
+  /** A free name after `base` in a project: "Bleed 2" follows "Bleed". */
+  nextName(base: string, project = this.project) {
     const stem = base.replace(/ \d+(\.\d+)?$/, "");
-    const taken = new Set(this.plans.map((p) => p.name.toLowerCase()));
+    const taken = new Set(this.versions(project).map((p) => p.name.toLowerCase()));
     if (!taken.has(base.toLowerCase())) return base;
     let n = 2;
     while (taken.has(`${stem} ${n}`.toLowerCase())) n++;
@@ -626,9 +765,11 @@ class Hub {
 
   /** Writes a new plan and opens it. */
   async create(name: string, from: "character" | "open" | "blank" | "reference", more: Record<string, unknown> = {}) {
-    if (from !== "open" && !(await build.confirmReplace())) return false;
+    if (from !== "open" && !((await this.settle()) && (await build.confirmReplace()))) return false;
+    // From scratch still means your class and level, with nothing taken and nothing worn.
+    if (from === "blank") more = { className: this.character?.className, ascendancy: this.character?.ascendancy, level: this.character?.level, ...more };
     const made = await this.work("Saving", async () => {
-      const r = await build.run(() => this.call<{ path: string }>("new_plan", { name, from, owner: this.owner, ...more }), { user: false });
+      const r = await build.run(() => this.call<{ path: string }>("new_plan", { name, from, owner: this.owner, project: this.project, ...more }), { user: false });
       if (!r) return false;
       await this.reloadPlans();
       return this.load(r.path, false);
@@ -638,9 +779,66 @@ class Hub {
   async renamePlan(p: Plan, name: string) {
     if (!name.trim() || name.trim() === p.name) return;
     await this.work("Renaming", async () => {
-      const open = same(p.path, this.file);
-      const r = await this.call<{ path: string }>("rename_plan", { path: p.path, name: name.trim() });
-      if (open) await build.setFile(r.path);
+      const twin = this.twinOf(p);
+      await this.moved(p, await this.call<{ path: string }>("rename_plan", { path: p.path, name: name.trim() }));
+      if (twin) await this.moved(twin, await this.call<{ path: string }>("rename_plan", { path: twin.path, name: name.trim() + ENHANCED }));
+      await this.reloadPlans();
+    });
+  }
+  /** What points at a build's file follows it to its new place. */
+  private async moved(p: Plan, to: { path: string }) {
+    if (same(p.path, this.game?.plan)) this.setGame(this.game!.target, to.path);
+    const link = planner.linkFor(p.path);
+    if (link) {
+      planner.setLink(p.path, null);
+      planner.setLink(to.path, link);
+    }
+    if (same(p.path, this.file)) await build.setFile(to.path);
+  }
+
+  // --- projects
+
+  /** Makes a project with a first version in it, and opens that. */
+  async newProject(name: string, from: "character" | "open" | "blank") {
+    if (from !== "open" && !((await this.settle()) && (await build.confirmReplace()))) return false;
+    const made = await this.work("Making the project", async () => {
+      const r = await this.call<{ name: string }>("new_project", { owner: this.owner, name: name.trim() });
+      await this.reloadPlans();
+      return r.name;
+    });
+    return made ? this.create("Version 1", from, { project: made }) : false;
+  }
+  renameProject = (project: string, name: string) =>
+    !name.trim() || name.trim() === project
+      ? Promise.resolve(undefined)
+      : this.work("Renaming", async () => {
+          const inside = this.plans.filter((p) => p.owner === this.owner && p.project === project);
+          const to = (await this.call<{ name: string }>("rename_project", { owner: this.owner, project, name: name.trim() })).name;
+          this.moveTicks(project, to);
+          if (this.lastProject === project) this.lastProject = to;
+          if (this.ticksOf === `${this.owner}/${project}`) this.ticksOf = `${this.owner}/${to}`;
+          await this.reloadPlans();
+          for (const p of inside) {
+            const now = this.plans.find((x) => x.owner === p.owner && x.project === to && x.name === p.name);
+            if (now) await this.moved(p, now);
+          }
+        });
+  async removeProject(project: string) {
+    const inside = this.versions(project);
+    if (this.plan?.project === project) return;
+    if (inside.length && !(await confirm.ask({ title: `Remove ${project}?`, message: `Its ${inside.length === 1 ? "build moves" : `${inside.length} builds move`} to My plans\\Removed, so you can still get ${inside.length === 1 ? "it" : "them"} back.`, ok: "Remove" }))) return;
+    await this.work("Removing", async () => {
+      await this.call("remove_project", { owner: this.owner, project });
+      this.moveTicks(project, null);
+      await this.reloadPlans();
+    });
+  }
+  movePlan(p: Plan, project: string | null) {
+    if (p.project === project) return Promise.resolve(undefined);
+    return this.work("Moving", async () => {
+      const twin = this.twinOf(p);
+      const name = this.versions(project).some((x) => x.name.toLowerCase() === p.name.toLowerCase()) ? this.nextName(p.name, project) : p.name;
+      for (const x of twin ? [p, twin] : [p]) await this.moved(x, await this.call<{ path: string }>("move_plan", { owner: this.owner, path: x.path, project, name: x === p ? name : name + ENHANCED }));
       await this.reloadPlans();
     });
   }
@@ -648,7 +846,9 @@ class Hub {
     if (same(p.path, this.file)) return;
     if (!(await confirm.ask({ title: `Remove ${p.name}?`, message: "Its file moves to My plans\\Removed, so you can still get it back.", ok: "Remove" }))) return;
     await this.work("Removing", async () => {
+      const twin = this.twinOf(p);
       await this.call("remove_plan", { path: p.path });
+      if (twin) await this.call("remove_plan", { path: twin.path });
       await this.reloadPlans();
     });
   }

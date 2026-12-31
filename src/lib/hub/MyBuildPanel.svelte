@@ -1,7 +1,6 @@
 <script lang="ts">
   import Icon from "$lib/components/Icon.svelte";
   import { formatNumber } from "$lib/i18n/format";
-  import { openBuild } from "$lib/plugin-api";
   import { build } from "$lib/state/build.svelte";
   import { enhance } from "./enhance.svelte";
   import { hub, moves, type Numbers } from "./hub.svelte";
@@ -25,10 +24,7 @@
     return moves(was, known).filter((m) => ["Damage", "Toughness", "Life"].includes(m.label));
   });
 
-  const send = () => hub.work("Sending to the game", async () => {
-    if (build.info?.unsaved) await build.save();
-    build.say(`In the game's Build Planner as ${(await openBuild.sendToGame()).replace(/^.*[\\/]/, "")}`);
-  });
+  const first = () => hub.nextName(hub.project ? "Version 1" : `${hub.character?.name} build`);
   async function copy() {
     const name = copying?.trim();
     if (!name) return;
@@ -40,15 +36,18 @@
   <header>
     <div class="title">
       <b>{hub.inGame ? `${hub.character?.name} in game` : (hub.base?.name ?? build.info?.name ?? "My build")}</b>
-      <small>{hub.inGame ? "Your character right now" : hub.enhanced ? "AI enhanced version" : build.info?.unsaved ? "Not saved yet" : "Saved"}</small>
+      <small>{hub.inGame ? "Your character right now" : hub.project ? `${hub.project} · ` : ""}{hub.inGame ? "" : hub.enhanced ? "AI enhanced version" : build.info?.unsaved ? "Not saved yet" : "Saved"}</small>
     </div>
     <button class="btn sm ghost" aria-label="Fold My build away" title="Fold away" onclick={() => hub.setMine(false)}><Icon name="caret-right" size={13} /></button>
   </header>
 
   {#if hub.inGame}
     <div class="note">
-      <p>This is your character as it is in the game. Start a build from it to plan ahead; the game copy stays as it is.</p>
-      <button class="btn sm primary" disabled={!!hub.busy} onclick={() => hub.create(hub.nextName(`${hub.character?.name} build`), "open")}>Make a build from this</button>
+      <p>Your character is open. Start a build of your own to plan ahead; the game copy stays as it is.</p>
+      <div class="actions">
+        <button class="btn sm primary" disabled={!!hub.busy} onclick={() => hub.create(first(), "open")}>Start from where I am</button>
+        <button class="btn sm" disabled={!!hub.busy} title="Your class and level, with nothing taken and nothing worn" onclick={() => hub.create(first(), "blank")}>Start from scratch</button>
+      </div>
     </div>
   {:else}
     <div class="actions">
@@ -59,7 +58,7 @@
         <form onsubmit={(e) => { e.preventDefault(); void copy(); }}><input class="input" bind:value={copying} aria-label="Name of the new version" {@attach (el: HTMLInputElement) => el.select()} onkeydown={(e) => e.key === "Escape" && (copying = null)} /><button class="btn sm primary">Save</button></form>
       {/if}
     </div>
-    <button class="btn sm ghost left" disabled={!!hub.busy || locked || !hub.plan || openBuild.inGame} title="Writes this plan into the game's own Build Planner and keeps it up to date on every save" onclick={send}>{openBuild.inGame ? "Shown in the game, updates on save" : "Show this plan in the game"}</button>
+    <button class="btn sm ghost left" disabled={!!hub.busy || locked || !hub.plan || hub.inPlanner} title="Your character has one file in the game's own Build Planner. It holds the whole build, with the level each part is for, and follows every change you make here." onclick={() => hub.sendToGame()}>{hub.inPlanner ? "In the game, follows every change" : hub.planned ? `Show this in the game instead of ${hub.planned.project ? `${hub.planned.project}, ` : ""}${hub.planned.name}` : "Show this build in the game"}</button>
     {#if hub.base}
       <div class="seg flip" role="group" aria-label="Which version">
         <button class={{ on: !hub.enhanced }} disabled={locked || !!hub.busy} onclick={() => enhance.flip("mine")}>Mine</button>

@@ -3,6 +3,7 @@ import { build } from "$lib/state/build.svelte";
 import { loadTree } from "$lib/tree/load";
 import { ENHANCED, hub, message, moves, same, type Move, type Numbers } from "./hub.svelte";
 import { rankNext } from "./next.svelte";
+import type { Plan } from "./types";
 
 export type Reason = { what: string; why: string; moves: Move[] };
 export type Report = { at: number; from: string; total: Move[]; reasons: Reason[] };
@@ -21,7 +22,8 @@ class Enhance {
     } catch {}
   }
 
-  readonly report = $derived(hub.base ? (this.reports[`${hub.owner}/${hub.base.name}`] ?? null) : null);
+  private key = (p: Plan) => [hub.owner, p.project, p.name].filter(Boolean).join("/");
+  readonly report = $derived(hub.base ? (this.reports[this.key(hub.base)] ?? null) : null);
   readonly stale = $derived(!!this.report && !!hub.base && hub.base.modified > this.report.at);
 
   private async numbers(): Promise<Numbers & { spirit: number }> {
@@ -43,6 +45,13 @@ class Enhance {
     if (to === "mine") await hub.load(base.path);
     else if (hub.twin && this.report) await hub.load(hub.twin.path);
     else await this.make();
+  }
+
+  /** A build made from the character as it is now, then improved: for coming in at any point of the game. */
+  async improveNow() {
+    const c = hub.character;
+    if (!c || this.step || hub.busy) return;
+    if (await hub.create(hub.nextName(`Better at level ${c.level}`), "character")) await this.make();
   }
 
   async make() {
@@ -68,7 +77,7 @@ class Enhance {
       const last = await this.numbers();
       await build.save();
       await hub.reloadPlans();
-      this.reports = { ...this.reports, [`${hub.owner}/${base.name}`]: { at: Date.now(), from: base.name, total: moves(first, last), reasons } };
+      this.reports = { ...this.reports, [this.key(base)]: { at: Date.now(), from: base.name, total: moves(first, last), reasons } };
       localStorage.setItem(KEY, JSON.stringify(this.reports));
     } catch (e) {
       hub.problems = [message(e)];

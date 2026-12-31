@@ -13593,20 +13593,23 @@ function plannerUtil.group(group)
 				if gem.nameSpec and gem.nameSpec ~= "" then g.unknown[#g.unknown + 1] = gem.nameSpec end
 			else
 				local support = gd.gemType == "Support" or (gd.grantedEffect and gd.grantedEffect.support)
-				gems[#gems + 1] = { id = gd.gameId or gd.id, support = support }
+				gems[#gems + 1] = { id = gd.gameId or gd.id, support = support, level = gemUtil.gemReqLevel(gd.Tier, gd) or 1 }
 				if not meta and not support and gd.tags and gd.tags.meta then meta = gems[#gems] end
 			end
 		end
 	end
 	local function skill(main, withActives)
-		local supports = {}
+		local supports, levels = {}, {}
 		for _, s in ipairs(gems) do
-			if s ~= main and (s.support or withActives) then supports[#supports + 1] = s.id end
+			if s ~= main and (s.support or withActives) then
+				supports[#supports + 1] = s.id
+				levels[#levels + 1] = s.level
+			end
 		end
 		local default = source == "Default Attack"
 		-- both producers list granted skills bare but leave out a weapon's unsupported basic attack
 		if #supports == 0 and default and plannerUtil.basicAttack(main.id) then return end
-		g.skills[#g.skills + 1] = { id = main.id, supports = supports, granted = source ~= nil }
+		g.skills[#g.skills + 1] = { id = main.id, supports = supports, granted = source ~= nil, level = main.level, levels = levels }
 		-- poe.ninja keeps the weapon's own bare Spear Throw beside each supported setup of it
 		if #supports > 0 and default and not plannerUtil.basicAttack(main.id) then g.skills[#g.skills + 1] = { id = main.id, supports = {}, granted = true } end
 	end
@@ -13769,7 +13772,8 @@ M.planner_variants = function()
 	}
 end
 
--- params: { mode = "current" | "each" | "levelling", rows, author, link, description, notes, levels } (all optional); levels = true takes them from each tree's path
+-- params: { mode = "current" | "each" | "levelling", rows, author, link, description, notes, levels, name, guide } (all optional); levels = true takes them from each tree's path;
+-- guide = [[nodeId, level]] puts on every passive, gem and item of the open sets the level it is for
 M.export_game_build = function(p)
 	ensureBuild()
 	p = p or {}
@@ -13796,6 +13800,13 @@ M.export_game_build = function(p)
 		["Ring 2"] = "Ring2",
 		["Ring 3"] = "Ring3",
 	}
+	local guide = type(p.guide) == "table" and {} or nil
+	for _, pair in ipairs(guide and p.guide or {}) do guide[tonumber(pair[1])] = tonumber(pair[2]) end
+	local function from(entry, level)
+		level = guide and math.min(math.floor(tonumber(level) or 1), 100) or 1
+		if level > 1 then entry.level_interval = { level, 100 } end
+		return entry
+	end
 	local unknownGems = {}
 	local skillKeys = setmetatable({}, { __mode = "k" })
 	local nodeOf = setmetatable({}, { __mode = "k" })
@@ -13849,12 +13860,12 @@ M.export_game_build = function(p)
 			for _, s in ipairs(g.skills) do
 				-- poe.ninja lists a skill an item grants only once when it is also socketed as a gem
 				if not (s.granted and #s.supports == 0 and socketed[s.id]) then
-					local entry = { id = s.id }
+					local entry = from({ id = s.id }, not s.granted and s.level)
 					occurrences[s.id] = (occurrences[s.id] or 0) + 1
 					skillKeys[entry] = s.id .. "#" .. occurrences[s.id]
 					if #s.supports > 0 then
 						entry.support_skills = {}
-						for i, id in ipairs(s.supports) do entry.support_skills[i] = { id = id } end
+						for i, id in ipairs(s.supports) do entry.support_skills[i] = from({ id = id }, s.levels[i]) end
 					end
 					snap.skills[#snap.skills + 1] = entry
 				end
@@ -13869,6 +13880,7 @@ M.export_game_build = function(p)
 			if item and invId and not slot.nodeId and itemUtil.slotAvailable(slot) then
 				local entry = { inventory_id = invId, slot_x = sx, slot_y = 0, additional_text = plannerUtil.itemText(item) }
 				if item.rarity == "UNIQUE" or item.rarity == "RELIC" then entry.unique_name = item.title or item.name end
+				from(entry, item.requirements and item.requirements.level)
 				snap.gear[#snap.gear + 1] = entry
 			end
 		end
@@ -13891,7 +13903,17 @@ M.export_game_build = function(p)
 		return snap
 	end
 	local function levelled(snap)
-		if not snap.spans then return snap.passives end
+		if not snap.spans then
+			if guide then
+				for _, e in ipairs(snap.passives) do from(e, guide[nodeOf[e]]) end
+				table.sort(snap.passives, function(a, b)
+					local la, lb = a.level_interval and a.level_interval[1] or 1, b.level_interval and b.level_interval[1] or 1
+					if la ~= lb then return la < lb end
+					return a.id < b.id
+				end)
+			end
+			return snap.passives
+		end
 		local order, out = {}, {}
 		local function add(entry, at)
 			order[entry] = at
@@ -13949,7 +13971,7 @@ M.export_game_build = function(p)
 		end
 		return { files = out, unknownGems = sorted(unknownGems), droppedRows = strArray(dropped) }
 	end
-	local buildName = build.buildName or "PoB Redux build"
+	local buildName = text(p.name) or build.buildName or "PoB Redux build"
 	local function single(name, snap)
 		snap.passives = levelled(snap)
 		return file(name, snap)

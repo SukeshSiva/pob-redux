@@ -1562,6 +1562,15 @@
               {/if}
             </div>
           </div>
+          {#if appUpdate.previous}
+            <div class="opt">
+              <span>
+                Undo the last update
+                <span class="hint">Version {appUpdate.previous} is still here. Your builds stay as they are, and you can switch forward again the same way.</span>
+              </span>
+              <button class="btn sm" onclick={() => appUpdate.restart(true)}>Go back to {appUpdate.previous}</button>
+            </div>
+          {/if}
         </div>
         <h2 class="label ghead">{m.settings_diagnostics()}</h2>
         <dl class="rows facts">

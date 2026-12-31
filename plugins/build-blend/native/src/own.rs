@@ -1,5 +1,6 @@
 //! The user's own builds: the character as it is in game, and the plans made from it, each a build file.
 
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -24,6 +25,21 @@ pub struct Character {
     pub data: String,
     pub xml: String,
     pub digest: Digest,
+}
+
+impl Character {
+    /// Support sockets each skill gem has in the game, used or not. The import keeps only the gems in them.
+    pub fn sockets(&self) -> BTreeMap<String, usize> {
+        let data: Value = serde_json::from_str(&self.data).unwrap_or_default();
+        let mut out = BTreeMap::new();
+        for skill in data["character"]["skills"].as_array().or_else(|| data["skills"].as_array()).into_iter().flatten() {
+            if let (Some(name), Some(open)) = (skill["typeLine"].as_str(), skill["gemSockets"].as_array()) {
+                let most = out.entry(name.to_string()).or_insert(0);
+                *most = open.len().max(*most);
+            }
+        }
+        out
+    }
 }
 
 fn file(host: &dyn Host, kind: &str) -> Result<PathBuf, String> {
@@ -182,29 +198,126 @@ fn borrow_with(host: &dyn Host, make: impl FnOnce() -> Result<(), String>) -> Re
     xml
 }
 
-/// Plan files with the character folder each is in; one directly in My plans belongs to nobody in particular.
-fn plan_files(builds: &Path) -> Vec<(Option<String>, PathBuf)> {
+fn folders(dir: &Path) -> Vec<(String, PathBuf)> {
+    let mut found: Vec<(String, PathBuf)> =
+        std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()).map(|p| (p.file_name().unwrap_or_default().to_string_lossy().into_owned(), p)).collect();
+    found.retain(|(name, _)| name != REMOVED);
+    found.sort();
+    found
+}
+
+struct PlanFile {
+    /// The character's folder; a plan directly in My plans belongs to nobody in particular.
+    owner: Option<String>,
+    /// The folder inside it that holds the versions of one idea.
+    project: Option<String>,
+    path: PathBuf,
+}
+
+fn plan_files(builds: &Path) -> Vec<PlanFile> {
     let dir = builds.join(PLANS);
-    let mut found: Vec<(Option<String>, PathBuf)> = xml_files(&dir).into_iter().map(|p| (None, p)).collect();
-    for sub in std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()) {
-        let owner = sub.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        if owner != REMOVED {
-            found.extend(xml_files(&sub).into_iter().map(|p| (Some(owner.clone()), p)));
+    let mut found: Vec<PlanFile> = xml_files(&dir).into_iter().map(|path| PlanFile { owner: None, project: None, path }).collect();
+    for (owner, sub) in folders(&dir) {
+        found.extend(xml_files(&sub).into_iter().map(|path| PlanFile { owner: Some(owner.clone()), project: None, path }));
+        for (project, inner) in folders(&sub) {
+            found.extend(xml_files(&inner).into_iter().map(|path| PlanFile { owner: Some(owner.clone()), project: Some(project.clone()), path }));
         }
     }
     found
 }
 
+fn owner_dir(builds: &Path, args: &Value) -> PathBuf {
+    let dir = builds.join(PLANS);
+    match text(args, "owner").map(file_name).filter(|o| !o.is_empty()) {
+        Some(owner) => dir.join(owner),
+        None => dir,
+    }
+}
+
+/// The folder of the project `key` names, or the character's own when it names none.
+fn project_dir(builds: &Path, args: &Value, key: &str) -> Result<PathBuf, String> {
+    let dir = owner_dir(builds, args);
+    match text(args, key) {
+        None => Ok(dir),
+        Some(name) => {
+            let name = file_name(name);
+            if name.is_empty() || name.eq_ignore_ascii_case(REMOVED) {
+                return Err("that name cannot be a folder name".into());
+            }
+            Ok(dir.join(name))
+        }
+    }
+}
+
+/// Every project of a character, also one with nothing in it yet.
+pub fn projects(builds: &Path, args: &Value) -> Value {
+    if text(args, "owner").is_none() {
+        return json!([]);
+    }
+    json!(folders(&owner_dir(builds, args)).into_iter().map(|(name, _)| name).collect::<Vec<_>>())
+}
+
+pub fn new_project(builds: &Path, args: &Value) -> Result<Value, String> {
+    text(args, "owner").ok_or("choose a character first")?;
+    let dir = project_dir(builds, args, "name")?;
+    if dir.exists() {
+        return Err(format!("there is already a project called {}", dir.file_name().unwrap_or_default().to_string_lossy()));
+    }
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(json!({ "name": dir.file_name().unwrap_or_default().to_string_lossy() }))
+}
+
+pub fn rename_project(builds: &Path, args: &Value) -> Result<Value, String> {
+    text(args, "project").ok_or("project is required")?;
+    text(args, "name").ok_or("name is required")?;
+    let (old, new) = (project_dir(builds, args, "project")?, project_dir(builds, args, "name")?);
+    if new != old {
+        if new.exists() && new.to_string_lossy().to_lowercase() != old.to_string_lossy().to_lowercase() {
+            return Err("there is already a project with that name".into());
+        }
+        std::fs::rename(&old, &new).map_err(|e| format!("{}: {e}", old.display()))?;
+    }
+    Ok(json!({ "name": new.file_name().unwrap_or_default().to_string_lossy() }))
+}
+
+/// Moves a project's plans to My plans\Removed and takes its folder away once nothing is left in it.
+pub fn remove_project(builds: &Path, args: &Value) -> Result<Value, String> {
+    text(args, "project").ok_or("project is required")?;
+    let dir = project_dir(builds, args, "project")?;
+    for path in xml_files(&dir) {
+        bin(builds, &path)?;
+    }
+    // Anything the app did not put there keeps the folder alive.
+    let _ = std::fs::remove_dir(&dir);
+    Ok(Value::Null)
+}
+
+/// Moves a plan to another project of the same character, or out of any.
+pub fn move_plan(builds: &Path, args: &Value) -> Result<Value, String> {
+    let old = plan_at(builds, args)?;
+    let dir = project_dir(builds, args, "project")?;
+    let name = text(args, "name").map(file_name).filter(|n| !n.is_empty()).unwrap_or_else(|| old.file_stem().unwrap_or_default().to_string_lossy().into_owned());
+    let new = dir.join(format!("{name}.xml"));
+    if new != old {
+        if new.exists() {
+            return Err(format!("there is already a build called {name} there"));
+        }
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        std::fs::rename(&old, &new).map_err(|e| format!("{}: {e}", old.display()))?;
+    }
+    Ok(json!({ "path": new.to_string_lossy() }))
+}
+
 pub fn plans(builds: &Path) -> Vec<Value> {
-    let mut found: Vec<(u64, Option<String>, PathBuf)> = plan_files(builds).into_iter().filter_map(|(o, p)| Some((modified(&p)?, o, p))).collect();
-    found.sort_by_key(|(at, ..)| std::cmp::Reverse(*at));
-    found.iter().map(|(at, owner, p)| json!({ "name": p.file_stem().unwrap_or_default().to_string_lossy(), "path": p.to_string_lossy(), "modified": at, "owner": owner })).collect()
+    let mut found: Vec<(u64, PlanFile)> = plan_files(builds).into_iter().filter_map(|p| Some((modified(&p.path)?, p))).collect();
+    found.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+    found.iter().map(|(at, p)| json!({ "name": p.path.file_stem().unwrap_or_default().to_string_lossy(), "path": p.path.to_string_lossy(), "modified": at, "owner": p.owner, "project": p.project })).collect()
 }
 
 /// The plan file `path` names, refusing anything that is not one.
 fn plan_at(builds: &Path, args: &Value) -> Result<PathBuf, String> {
     let path = PathBuf::from(text(args, "path").ok_or("path is required")?);
-    plan_files(builds).into_iter().map(|(_, p)| p).find(|p| *p == path).ok_or_else(|| "that plan is not in My plans".into())
+    plan_files(builds).into_iter().map(|p| p.path).find(|p| *p == path).ok_or_else(|| "that plan is not in My plans".into())
 }
 
 pub fn rename_plan(builds: &Path, args: &Value) -> Result<Value, String> {
@@ -226,11 +339,14 @@ pub fn rename_plan(builds: &Path, args: &Value) -> Result<Value, String> {
 
 /// Moves a plan to My plans\Removed, so nothing is lost by a click.
 pub fn remove_plan(builds: &Path, args: &Value) -> Result<Value, String> {
-    let old = plan_at(builds, args)?;
+    bin(builds, &plan_at(builds, args)?)?;
+    Ok(Value::Null)
+}
+
+fn bin(builds: &Path, old: &Path) -> Result<(), String> {
     let bin = builds.join(PLANS).join(REMOVED);
     std::fs::create_dir_all(&bin).map_err(|e| format!("{}: {e}", bin.display()))?;
-    std::fs::rename(&old, free(&bin, &old.file_stem().unwrap_or_default().to_string_lossy())).map_err(|e| format!("{}: {e}", old.display()))?;
-    Ok(Value::Null)
+    std::fs::rename(old, free(&bin, &old.file_stem().unwrap_or_default().to_string_lossy())).map_err(|e| format!("{}: {e}", old.display()))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -246,7 +362,7 @@ pub fn plan_stats(host: &dyn Host, work: &Work, builds: &Path) -> Result<Value, 
     let mut known: Vec<Measured> = std::fs::read(&cache).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let mut rows = Vec::new();
     let mut kept = Vec::new();
-    for (_, path) in plan_files(builds) {
+    for PlanFile { path, .. } in plan_files(builds) {
         let at = modified(&path).unwrap_or(0);
         let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
         let entry = match known.iter().position(|m| m.path == path && m.modified == at) {
@@ -268,10 +384,7 @@ pub fn plan_stats(host: &dyn Host, work: &Work, builds: &Path) -> Result<Value, 
 
 /// Writes a new plan: from the character, the open build, a watchlist build or nothing. An existing file is never replaced.
 pub fn new_plan(host: &dyn Host, builds: &Path, args: &Value) -> Result<Value, String> {
-    let mut dir = builds.join(PLANS);
-    if let Some(owner) = text(args, "owner").map(file_name).filter(|o| !o.is_empty()) {
-        dir = dir.join(owner);
-    }
+    let dir = project_dir(builds, args, "project")?;
     let name = file_name(text(args, "name").ok_or("name is required")?);
     if name.is_empty() {
         return Err("that name cannot be a file name".into());

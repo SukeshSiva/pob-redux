@@ -9,11 +9,16 @@ yours, so you can see what they agree on and make your own.
 - **Skill tree heatmap** over the game's own art, or how many builds take each passive. Show your own tree in white and suggested passives in blue
 - **Stepping stones**: any build split by act, every 5 or 10 levels, or maps, whatever its author did
 - **Skills and Items**: what those builds use at a level, what you already have, and what each change does to your damage
-- **Your plan**: edit everything with live numbers and unlimited undo, keep named versions, and let the app try improvements
+- **In game now**: your character as the game has it, read again by itself, with what is left to do for your build
+- **Your build**: drag gems and gear in from any guide, or from every gem and unique in the game, with live numbers and undo
+- **Projects**: keep the versions of each idea together, each project with its own watchlist
+- **One file in the game**: your build shows in the game's own Build Planner, with levels, and follows every change you make
 - **Websites** as bookmarks that open inside the app
 
 **Get it:** download the zip from [Releases](../../releases), unpack it and run `pob-redux.exe` (Windows 10 or 11, not signed).
-It reads the same build files as Path of Building. What comes next is in the [roadmap](plugins/build-blend/ROADMAP.md).
+It reads the same build files as Path of Building. The app updates itself from there, and an update can be undone in Settings.
+What comes next is in the [roadmap](plugins/build-blend/ROADMAP.md); to change something, start with
+[Working on PoB Exilodus](plugins/build-blend/README.md).
 
 The calculation code is Path of Building Community's, the app underneath is PoB Redux, both MIT. This fork is not made or
 supported by either of them, or by Grinding Gear Games. Report problems with it here, not there. The original readme follows.

@@ -113,6 +113,7 @@ fn state(host: &dyn Host) -> Result<Value, String> {
         v["name"] = json!(c.name);
         v["account"] = json!(c.account);
         v["syncedAt"] = json!(c.synced_at);
+        v["sockets"] = json!(c.sockets());
         v
     });
     let characters: Vec<Value> = own::characters(host)?.list.iter().map(|c| json!({ "name": c.name, "account": c.account, "level": c.digest.level, "className": c.digest.class_name, "ascendancy": c.digest.ascendancy, "syncedAt": c.synced_at })).collect();
@@ -295,6 +296,11 @@ impl Plugin for BuildBlend {
             }
             "rename_plan" => own::rename_plan(&folder::root(&args).ok_or("builds is required")?, &args),
             "remove_plan" => own::remove_plan(&folder::root(&args).ok_or("builds is required")?, &args),
+            "move_plan" => own::move_plan(&folder::root(&args).ok_or("builds is required")?, &args),
+            "projects" => Ok(own::projects(&folder::root(&args).ok_or("builds is required")?, &args)),
+            "new_project" => own::new_project(&folder::root(&args).ok_or("builds is required")?, &args),
+            "rename_project" => own::rename_project(&folder::root(&args).ok_or("builds is required")?, &args),
+            "remove_project" => own::remove_project(&folder::root(&args).ok_or("builds is required")?, &args),
             "plans" => Ok(json!(own::plans(&folder::root(&args).ok_or("builds is required")?))),
             "new_plan" => own::new_plan(host, &folder::root(&args).ok_or("builds is required")?, &args),
             "plan_stats" => own::plan_stats(host, &work, &folder::root(&args).ok_or("builds is required")?),

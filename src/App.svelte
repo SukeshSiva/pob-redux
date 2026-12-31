@@ -7,6 +7,7 @@
   import HubRail from "$lib/hub/HubRail.svelte";
   import HubTip from "$lib/hub/HubTip.svelte";
   import MyBuildPanel from "$lib/hub/MyBuildPanel.svelte";
+  import NowPanel from "$lib/hub/NowPanel.svelte";
   import { hub } from "$lib/hub/hub.svelte";
   import SidebarRail from "$lib/components/SidebarRail.svelte";
   import StatusBar from "$lib/components/StatusBar.svelte";
@@ -103,6 +104,7 @@
   const simple = $derived(!layout.on && !appOptions.open && status?.state === "ready" && app.ready);
   const railShown = $derived(simple && !hub.advanced.sidebar);
   const mineShown = $derived(simple && hub.mine && build.loaded && ["watch", "tree", "skills", "items"].includes(build.view));
+  const liveShown = $derived(simple && !!hub.character && build.loaded && ["watch", "tree", "skills", "items"].includes(build.view));
   const railOverTree = $derived(!railShown && showRail && build.view === "tree");
   const railInset = $derived(railOverTree ? "68px" : null);
   const flip = $derived(ui.sidebarSide === "right");
@@ -213,6 +215,7 @@
       {/if}
       <div class="dialogs" {@attach dialogLayer.attach}></div>
     </main>
+    {#if liveShown}<NowPanel />{/if}
     {#if mineShown}<MyBuildPanel />{/if}
     {#if flip}{@render sidebarSlot()}{:else}{@render chatSlot()}{/if}
   </div>
@@ -255,6 +258,7 @@
   /* What the app suggested, against --focus for what the user brought. */
   :global(:root) {
     --from-app: #b18cff;
+    --from-picks: #f0a94b;
   }
   .app {
     height: 100%;

@@ -364,6 +364,35 @@ fn plans_and_builds_take_the_names_you_give_them() {
 }
 
 #[test]
+fn a_project_holds_versions_that_can_move() {
+    let Some(host) = boot("projects") else { return };
+    source(&host);
+    let builds = host.dir.join("builds");
+    let b = builds.to_str().unwrap();
+    let projects = || command(&host, "projects", json!({ "builds": b, "owner": "Hero" }));
+    let rows = || command(&host, "plans", json!({ "builds": b })).as_array().unwrap().iter().map(|p| (p["project"].as_str().map(str::to_string), p["name"].as_str().unwrap().to_string())).collect::<std::collections::BTreeSet<_>>();
+    let row = |project: Option<&str>, name: &str| (project.map(str::to_string), name.to_string());
+
+    let bleed = command(&host, "new_project", json!({ "builds": b, "owner": "Hero", "name": "Bleed" }))["name"].clone();
+    command(&host, "new_project", json!({ "builds": b, "owner": "Hero", "name": "Eviscerate" }));
+    assert_eq!(projects(), json!(["Bleed", "Eviscerate"]));
+    assert!(PLUGIN.command(&host, "new_project", json!({ "builds": b, "owner": "Hero", "name": "Bleed" })).is_err());
+    let one = command(&host, "new_plan", json!({ "builds": b, "name": "Version 1", "from": "open", "owner": "Hero", "project": bleed }));
+    command(&host, "new_plan", json!({ "builds": b, "name": "Version 1", "from": "open", "owner": "Hero", "project": "Eviscerate" }));
+    assert!(Path::new(one["path"].as_str().unwrap()).ends_with("My plans/Hero/Bleed/Version 1.xml"));
+    assert!(PLUGIN.command(&host, "move_plan", json!({ "builds": b, "owner": "Hero", "path": one["path"], "project": "Eviscerate" })).is_err(), "a build is never replaced");
+    let moved = command(&host, "move_plan", json!({ "builds": b, "owner": "Hero", "path": one["path"], "project": "Eviscerate", "name": "Version 2" }));
+    assert_eq!(rows(), [row(Some("Eviscerate"), "Version 1"), row(Some("Eviscerate"), "Version 2")].into());
+    command(&host, "move_plan", json!({ "builds": b, "owner": "Hero", "path": moved["path"], "project": null }));
+    assert!(rows().contains(&row(None, "Version 2")));
+    command(&host, "rename_project", json!({ "builds": b, "owner": "Hero", "project": "Eviscerate", "name": "Big hits" }));
+    assert_eq!(projects(), json!(["Big hits", "Bleed"]));
+    command(&host, "remove_project", json!({ "builds": b, "owner": "Hero", "project": "Big hits" }));
+    assert_eq!(rows(), [row(None, "Version 2")].into());
+    assert!(builds.join("My plans/Removed").read_dir().unwrap().count() > 0, "removed builds can still be found");
+}
+
+#[test]
 #[ignore = "measures: set POB_BUILD to a build file"]
 fn undo_steps_stay_small() {
     let Some(host) = boot("memory") else { return };

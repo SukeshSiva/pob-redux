@@ -1,8 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "$lib/engine.svelte";
-import { relaunch } from "@tauri-apps/plugin-process";
+import { listen } from "@tauri-apps/api/event";
+import { build } from "$lib/state/build.svelte";
 import { getVersion } from "@tauri-apps/api/app";
-import type { Update } from "@tauri-apps/plugin-updater";
 import { newer } from "$lib/hub/progress";
 
 const KEY = "pob-redux:update";
@@ -15,8 +15,8 @@ export type UpdateMethod = "self" | "aur" | "nix" | "package";
 /**
  * App auto-update. Checks once shortly after boot, then only when asked.
  *
- * This fork's releases are zips the user unpacks, so it only says that a newer
- * one is there and opens its page.
+ * This fork's releases are zips. The app downloads the new one beside itself,
+ * swaps it in on a restart and keeps the old one, so an update can be undone.
  */
 class UpdateStore {
   phase = $state<UpdatePhase>("idle");
@@ -30,9 +30,8 @@ class UpdateStore {
   /** Linux package installs cannot self-update: the updater only replaces an AppImage. */
   method = $state<UpdateMethod>("self");
 
-  private update: Update | null = null;
-  private downloaded = 0;
-  private total = 0;
+  /** The version an update replaced, which can be put back. */
+  previous = $state<string | null>(null);
 
   get showBanner() {
     return (
@@ -47,6 +46,9 @@ class UpdateStore {
     } catch {}
     invoke<UpdateMethod>("update_method")
       .then((v) => (this.method = v))
+      .catch(() => {});
+    invoke<string | null>("update_previous")
+      .then((v) => (this.previous = v))
       .catch(() => {});
     // Let the engine finish booting before touching the network.
     setTimeout(() => void this.check(false), 4000);
@@ -85,32 +87,33 @@ class UpdateStore {
   }
 
   async install() {
-    if (!this.update) return;
     this.phase = "downloading";
     this.progress = null;
-    this.downloaded = 0;
-    this.total = 0;
+    const stop = await listen<number>("update-progress", (e) => (this.progress = e.payload));
     try {
-      await this.update.downloadAndInstall((event) => {
-        if (event.event === "Started") {
-          this.total = event.data.contentLength ?? 0;
-        } else if (event.event === "Progress") {
-          this.downloaded += event.data.chunkLength;
-          this.progress = this.total ? Math.round((this.downloaded / this.total) * 100) : null;
-        } else if (event.event === "Finished") {
-          this.progress = 100;
-        }
-      });
+      this.version = await invoke<string>("update_download");
       this.phase = "ready";
     } catch (e) {
       this.phase = "error";
       this.error = String(e);
+      build.say(`The update did not work, and nothing was changed: ${this.error}`);
+    } finally {
+      stop();
     }
   }
 
-  /** Windows' NSIS installer closes the app itself; elsewhere we relaunch. */
-  async restart() {
-    await relaunch();
+  /** Swaps the versions and starts again. Unsaved work is asked about first. */
+  async restart(undo = false) {
+    if (!(await build.confirmReplace())) return;
+    // Put back on purpose, so the banner does not offer the same one again at once.
+    const left = undo ? await getVersion() : null;
+    try {
+      if (left) localStorage.setItem(KEY, left);
+      await invoke("update_apply", { undo });
+    } catch (e) {
+      this.error = String(e);
+      build.say(`Nothing was changed: ${this.error}`);
+    }
   }
 }
 

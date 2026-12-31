@@ -27,9 +27,9 @@ export type Reference = {
 };
 
 export type Mine = { className: string | null; ascendancy: string | null; level: number; treeVersion: string; nodes: number[] };
-export type Character = Mine & { name: string; account: string | null; syncedAt: number; stats: StatValue[]; skills: SkillUse[]; items: GearUse[] };
+export type Character = Mine & { name: string; account: string | null; syncedAt: number; /** Support sockets each skill gem has in the game, by the gem's name. */ sockets?: Record<string, number>; stats: StatValue[]; skills: SkillUse[]; items: GearUse[] };
 export type CharacterRow = { name: string; account: string | null; level: number; className: string | null; ascendancy: string | null; syncedAt: number };
-export type Plan = { name: string; path: string; modified: number; owner: string | null };
+export type Plan = { name: string; path: string; modified: number; owner: string | null; project: string | null };
 /** What taking a whole path adds, as a share of what the build has now; null when there is nothing to compare with. */
 export type Gain = { id: number; damage: number | null; defence: number | null };
 export type HubState = { refs: Reference[]; mine: Mine; points: { main: number; ascendancy: number }; character: Character | null; characters: CharacterRow[]; problems?: string[] };

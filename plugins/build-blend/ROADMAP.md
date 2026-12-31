@@ -49,13 +49,16 @@ The user's own expectations, and how the app stands against each.
 
 | Expectation | Where it stands |
 |---|---|
-| Clear at a glance, bare bones first | Five tabs, one column for your build. Extra tools behind More |
+| Clear at a glance, bare bones first | Five tabs, three panels: guides, in game now, my build. Extra tools behind More |
 | Colour and pictures before text | Heat colours, green for what you have, violet for what the app added |
 | My build in the middle, others to compare with | My build column on every tab, "Where I am" on the tree |
 | Tell me what to do next | Up next on Overview, best passives on the tree, blue suggestions, Must have |
 | Same steps for every build | Acts, every 5 or 10 levels, or maps, on Tree, Skills and Items |
 | Everything editable, undo without limit | Passives, gems, spirit and gear, one undo for all of it |
-| Mine kept apart from what the app suggests | Two groups with their own colour on every tab |
+| Mine kept apart from what the app suggests | Yours, From the app and Top picks, each with its own colour on every tab |
+| Building feels like the game | Sockets and gear slots to drop things on, open and locked sockets as your gems have them |
+| Useful at any point in the game | Improve what I have now works from the character as it is, at any level |
+| One place per idea | Projects, each with its versions and its own watchlist |
 | Fast, light, no small bugs | Guides are read on a spare engine, so your build never waits |
 | Looks and feels like tools I know | See "What we borrowed" |
 
@@ -64,7 +67,7 @@ The user's own expectations, and how the app stands against each.
 - [x] Account, then character, then builds, in one left column
 - [x] Five tabs; the rest goes behind More
 - [x] Watchlists: rename, refresh, top picks for your ascendancy, damage worked out the same way for each
-- [x] Yours and From the app in two groups, on every tab
+- [x] Yours, From the app and Top picks in three groups, on every tab
 - [x] Five world lists: the average of the public guides for each way of playing your class
 - [x] Skill tree: coloured lines and passives over the game's own art, ascendancy in the middle
 - [x] Two tree views: heatmap and build counts ("3 of 9")
@@ -81,7 +84,16 @@ The user's own expectations, and how the app stands against each.
 - [x] Named copies: version 1, version 1.1, or any name
 - [x] Websites as bookmarks that open inside the app
 - [x] Up next: points, resistances, best passives and the gems that open soon, in one place
-- [x] The app says when a newer PoB Exilodus is out and opens its download page
+- [x] The app updates itself with one button, and an update can be undone in Settings
+- [x] Three panels: guides, your character in the game now, and the build you make
+- [x] Support sockets: used, open and still locked, with the orb that opens each
+- [x] Every gem and every unique in the game to browse, search, filter and sort, not only what builds use
+- [x] Drag and drop: gems into sockets and between skills, items onto slots, builds between projects
+- [x] Projects: many versions of one idea, with one watchlist for all of them
+- [x] One file in the game per character, with levels, rewritten after every change
+- [x] Endgame items always in view, with a list of your own to work towards
+- [x] What is left to do in the game for the open build
+- [x] Improve what I have now: a build from the character as it is, with tested changes
 
 ## 2. Done before the redesign
 
@@ -98,7 +110,6 @@ The user's own expectations, and how the app stands against each.
 ## 3. Next
 
 - [x] Pick another stage of a Mobalytics guide already on the list (levelling, early maps, endgame)
-- [ ] Save the stepping stones as a plan of your own, one part per step, and send it to the game
 - [ ] Measured gain for support gems and uniques, not only passives
 - [ ] Gear targets per slot from the watchlist: the affixes good builds share, with a trade search
 - [x] Refresh watchlist builds from their links
@@ -134,7 +145,8 @@ The app never downloads game data while it runs. After a patch:
 
 1. Path of Building Community updates its data. For big patches this takes days.
 2. PoB Redux moves to that version and releases.
-3. We merge that release, rebuild and test. The app then says that a newer version is out.
+3. `bun run fork:update` merges that release and keeps it only if the checks pass; then we build, test and release.
+   The app then offers the new version.
 
 A build saved on an older passive tree still counts for skills, gear and stats, but not for the heatmap,
 because passive ids can change between trees.

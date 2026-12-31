@@ -59,6 +59,18 @@ export function trimTree(ids: number[], nodes: Nodes, first: ReadonlySet<number>
   return out;
 }
 
+/** The level each passive of a tree is for, taking `first` before the rest; none later than `top`, the level the tree is made for. */
+export function nodeLevels(ids: number[], nodes: Nodes, first: ReadonlySet<number>, top: number): [number, number][] {
+  const taken = { main: 0, asc: 0 };
+  return trimTree(ids, nodes, first, Infinity, Infinity).map((id) => {
+    const asc = !!nodes.get(id)!.asc;
+    const nth = ++taken[asc ? "asc" : "main"];
+    let level = 1;
+    while (level < top && (asc ? ascendancyAt(level) : pointsAt(level)) < nth) level++;
+    return [id, first.has(id) ? 1 : level];
+  });
+}
+
 /** The author's own part is close enough to use as it stands. */
 const CLOSE = 5;
 

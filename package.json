@@ -27,6 +27,8 @@
     "mcp": "bun scripts/mcp-call.ts",
     "check:tools": "bun scripts/check-tools.ts",
     "check:plugins": "bun scripts/check-plugins.ts",
+    "fork:update": "bun scripts/fork-update.ts",
+    "fork:release": "bun scripts/fork-release.ts",
     "release:tag": "bun scripts/release.mjs",
     "regex:data": "bun scripts/regex-data.ts",
     "timeless": "bun scripts/timeless.ts",

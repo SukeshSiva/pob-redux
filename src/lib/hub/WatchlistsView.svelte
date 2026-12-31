@@ -99,11 +99,15 @@
         </article>
       {:else}<p class="dim">{hub.top === null ? "Looking for builds" : "No public builds for this class yet."}</p>{/each}
     </div>
+  </section>
+
+  <section class="own picks">
+    <h2>{hub.pickTitle}</h2>
     {#if hub.picked.length}
-      <h3>Picks you added</h3>
+      <h3>The ones you watch</h3>
       <div class="list">{#each hub.picked as r (r.id)}{@render card(r)}{/each}</div>
+      <h3>More to pick from</h3>
     {/if}
-    <h3>Top picks for {hub.ascendancy ?? "your class"}</h3>
     <p class="dim">Single builds to add one by one: written guides and the most liked shared builds, mixed so you don't get the same skill or author over and over.</p>
     <div class="cards">
       {#each hub.top ?? [] as c (c.id)}
@@ -126,6 +130,10 @@
   }
   .own.app {
     border-color: var(--from-app);
+  }
+  .own.picks,
+  .own.picks .on {
+    border-color: var(--from-picks);
   }
   .own.app .on {
     border-color: var(--from-app);

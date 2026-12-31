@@ -1,5 +1,7 @@
 <script lang="ts">
   import { build } from "$lib/state/build.svelte";
+  import { bench } from "./bench.svelte";
+  import GemBrowser from "./GemBrowser.svelte";
   import GemChip from "./GemChip.svelte";
   import { hub } from "./hub.svelte";
   import Share from "./Share.svelte";
@@ -22,18 +24,18 @@
   {const fact = $derived(hub.facts[s.name])}
   <article class={{ later: !fits(s.name) }}>
     <div class="skill">
-      <GemChip name={s.name} size="md" have={!!own} />
+      <span class="grab" role="presentation" onpointerdown={(e) => fact && bench.dragGem(e, s.name)}><GemChip name={s.name} size="md" have={!!own} /></span>
       <span class="use"><Share n={s.by.length} of={total} heat={hub.heatOf(s.weight)} bar title={who(s.by)} /></span>
-      {#if !own && fact}<button class="btn sm" disabled={build.busy > 0} onclick={() => hub.addGem(s.name)}>Add to mine</button>{/if}
+      {#if !own && fact}<button class="btn sm" disabled={build.busy > 0} onclick={() => bench.add(s.name)}>Add to mine</button>{/if}
     </div>
     {#if !fits(s.name)}<p class="warn">Unlocks at level {fact?.level}{fact?.uncut ? ` with an ${fact.uncut}` : ""}</p>{/if}
     {#if s.links.length}
       <div class="links">
         {#each s.links.slice(0, 10) as l (l.name)}
           {const has = $derived(!!own?.names.includes(l.name))}
-          <span class="link" title={who(l.by)}>
+          <span class="link grab" role="presentation" title={who(l.by)} onpointerdown={(e) => bench.dragGem(e, l.name)}>
             <GemChip name={l.name} have={has} group={own?.index} dim={!fits(l.name)} share={total > 1 ? { n: l.by.length, of: s.by.length } : undefined}>
-              {#if own && !has && hub.facts[l.name]}<button class="btn sm ghost" disabled={build.busy > 0} aria-label={`Add ${l.name} to ${s.name}`} onclick={() => hub.addGem(l.name, own.index)}>Add</button>{/if}
+              {#if own && !has && hub.facts[l.name]}<button class="btn sm ghost" disabled={build.busy > 0} aria-label={`Add ${l.name} to ${s.name}`} onclick={() => bench.put(l.name, own.index)}>Add</button>{/if}
             </GemChip>
           </span>
         {/each}
@@ -42,8 +44,13 @@
   </article>
 {/snippet}
 
-<div class="page">
-  {#if !hub.watch}
+<div class="page" data-drop-slot="gem:out">
+  <div class="seg" role="group" aria-label="What to look through">
+    <button class={{ on: bench.gems === "builds" }} onclick={() => (bench.gems = "builds")}>What builds run</button>
+    <button class={{ on: bench.gems === "all" }} onclick={() => (bench.gems = "all")}>Every gem</button>
+  </div>
+  {#if bench.gems === "all"}<GemBrowser />
+  {:else if !hub.watch}
     <p class="dim">Turn the watchlist on to see what other builds run. Your own gems are in the My build column.</p>
   {:else if !total && !hub.refs.length}
     <p class="dim">Your watchlist is empty. Tick a world list above, or add a build on the Watchlists tab.</p>
@@ -52,7 +59,7 @@
   {:else}
     <header>
       <h2>{total === 1 ? hub.shown[0]!.label : `What ${total} builds run`}{hub.level === null ? "" : ` at level ${hub.level}`}</h2>
-      <p class="dim">The small number on a gem is the uncut gem level that makes it. A green level means you can use it now. A bold green name means you have it. Hover any gem for the details.</p>
+      <p class="dim">The small number on a gem is the uncut gem level that makes it. A green level means you can use it now. A bold green name means you have it. Drag any gem onto your build, or hover it for the details.</p>
       {#if loose.length}<p class="dim" title={loose.map((s) => s.label).join("\n")}>{loose.length} of {total} have no part of their own for level {hub.level}, so the app cut their next part down to the gems that level can use.</p>{/if}
     </header>
     <h3>Skills</h3>
@@ -63,6 +70,27 @@
 </div>
 
 <style>
+  .seg {
+    display: inline-flex;
+    overflow: hidden;
+    border: 1px solid var(--line-1);
+    border-radius: var(--r-2);
+  }
+  .seg button {
+    padding: 4px 12px;
+    border: 0;
+    background: transparent;
+    color: var(--fg-2);
+    font: inherit;
+    cursor: var(--cursor-pointer, pointer);
+  }
+  .seg button.on {
+    background: var(--bg-active);
+    color: var(--fg-0);
+  }
+  .seg + :global(*) {
+    margin-top: 14px;
+  }
   .page {
     flex: 1;
     min-height: 0;
@@ -113,6 +141,9 @@
     display: flex;
     min-width: 0;
     min-height: 26px;
+  }
+  .grab {
+    cursor: grab;
   }
   .warn {
     color: var(--warn);

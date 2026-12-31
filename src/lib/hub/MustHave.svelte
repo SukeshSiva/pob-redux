@@ -1,20 +1,27 @@
 <script lang="ts">
+  import Icon from "$lib/components/Icon.svelte";
   import { engine, type ItemInfo } from "$lib/engine.svelte";
   import { build } from "$lib/state/build.svelte";
   import { stripPobText } from "$lib/pobtext";
+  import { bench } from "./bench.svelte";
   import { hub, message } from "./hub.svelte";
   import { shop } from "./shop";
   import { hasItem, mustHaves, STEPS, type MustHave } from "./steps";
   import Share from "./Share.svelte";
   import { tip } from "./tip.svelte";
 
-  /** Only the part for the level the build is at. */
+  /** Only the part for the level the build is at, and the endgame. */
   let { now = false }: { now?: boolean } = $props();
   const builds = $derived(hub.watch ? hub.gearOf : []);
   const my = $derived(build.info?.level ?? 1);
   const stones = $derived(STEPS[hub.steps].stones);
   const here = $derived(stones.find((b) => b.level !== null && b.level >= my) ?? stones.at(-1)!);
-  const parts = $derived((now ? [{ name: `Level ${my}`, level: my }] : hub.level === null ? stones : [stones.find((s) => s.level === hub.level) ?? { name: `Level ${hub.level}`, level: hub.level }]).map((b) => ({ ...b, ...mustHaves(builds, b.level) })).filter((p) => p.items.length));
+  const END = { name: "Endgame", level: null };
+  /** Your own endgame items and what builds end with always show, first; then the level asked for, or every step there. */
+  const parts = $derived([
+    { name: "My endgame items", level: null, of: 0, items: bench.goals },
+    ...[END, ...(now ? [{ name: `Level ${my}`, level: my }] : hub.level === null ? stones.filter((s) => s.level !== null) : [stones.find((s) => s.level === hub.level) ?? { name: `Level ${hub.level}`, level: hub.level }])].map((b) => ({ ...b, ...mustHaves(builds, b.level) })).filter((p) => p.items.length),
+  ]);
 
   let mine = $state.raw<ItemInfo[]>([]);
   $effect(() => {
@@ -49,18 +56,20 @@
     <ul>
       {#each p.items as m (m.name)}
         {const got = $derived(have(m))}
-        <li class={{ got, most: m.by.length / p.of >= 0.5 }}>
+        <li class={{ got, most: p.of > 0 && m.by.length / p.of >= 0.5 }} onpointerdown={(e) => bench.dragItem(e, { name: m.name, base: m.base, rarity: m.unique ? "UNIQUE" : "RARE", slot: slotOf(m) }, (to) => void hub.edit(`Tried on ${m.name}`, () => engine.equipItemRaw(rawOf(m), to)))}>
           <span class="tick" aria-label={got ? "You have it" : "You don't have it"}>{got ? "✓" : ""}</span>
           <span class={["item", { unique: m.unique }]} role="note" onmouseenter={(e) => m.text && tip.item(e, m.text, slotOf(m))} onmouseleave={tip.hide}>{stripPobText(m.name)}</span>
           <small>{m.slot}</small>
-          <Share n={m.by.length} of={p.of} title={hub.names(builds.filter((b) => m.by.includes(b.id)).map((b) => ({ label: b.label, ref: b })))} />
-          {#if !got && m.base}<button class="btn sm ghost" disabled={!!finding} title="Opens a search for it on the official trade site" onclick={() => find(m)}>{finding === m.name ? "Opening" : "Trade"}</button>{/if}
-          {#if !now && !got && m.text && m.slot !== "Jewel"}<button class="btn sm ghost" disabled={build.busy > 0} title="Puts a copy in your plan. Undo takes it off again." onclick={() => hub.edit(`Tried on ${m.name}`, () => engine.equipItemRaw(m.text!))}>Try on</button>{/if}
+          {#if p.of}<Share n={m.by.length} of={p.of} title={hub.names(builds.filter((b) => m.by.includes(b.id)).map((b) => ({ label: b.label, ref: b })))} />{/if}
+          <button class={["btn sm ghost icon star", { on: bench.isGoal(m) }]} aria-pressed={bench.isGoal(m)} title={bench.isGoal(m) ? "Take it off my endgame items" : "Keep it with my endgame items"} aria-label={`Keep ${m.name} with my endgame items`} onclick={() => bench.setGoal(m)}><Icon name="star-fill" size={12} /></button>
+          <span class="do">{#if !got && m.base}<button class="btn sm ghost" disabled={!!finding} title="Opens a search for it on the official trade site" onclick={() => find(m)}>{finding === m.name ? "Opening" : "Trade"}</button>{/if}
+          {#if !now && !got && m.text && m.slot !== "Jewel"}<button class="btn sm ghost" disabled={build.busy > 0} title="Puts a copy in your plan. Undo takes it off again." onclick={() => hub.edit(`Tried on ${m.name}`, () => engine.equipItemRaw(m.text!))}>Try on</button>{/if}</span>
         </li>
-      {/each}
+      {:else}<li class="dim">Press the star on any item to keep it here while you work towards it.</li>{/each}
     </ul>
   </div>
-{:else}<p class="dim">{builds.length ? "No two of these builds share an item here." : "Tick a watchlist build to see what everyone wears."}</p>{/each}
+{/each}
+{#if parts.length === 1}<p class="dim">{builds.length ? "No two of these builds share an item here." : "Tick a watchlist build to see what everyone wears."}</p>{/if}
 
 <style>
   .part {
@@ -102,6 +111,18 @@
     gap: 8px;
     min-height: 28px;
     font-size: var(--fs-sm);
+  }
+  /* The same width on every row, so the counts line up. */
+  .do {
+    display: flex;
+    flex: none;
+    width: 126px;
+  }
+  .star {
+    color: var(--fg-3);
+  }
+  .star.on {
+    color: var(--warn);
   }
   .tick {
     flex: none;

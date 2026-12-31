@@ -1,7 +1,8 @@
 // @ts-expect-error bun supplies this module when it runs the tests
 import { describe, expect, test } from "bun:test";
 import { affixes, affixKind, at, blendSkills, change, countNodes, heatAt, heatShare, isWish, levelInName, verdict } from "./levels";
-import { mustHaves, pointsAt, stepped, trimTree } from "./steps";
+import { mustHaves, nodeLevels, pointsAt, stepped, trimTree } from "./steps";
+import { cutWith, family, opener, row } from "./sockets";
 import { coming, mostNodes, mostSkills, newer, standing } from "./progress";
 import { curate, trustOf, type Candidate, styles } from "./curate";
 import { weather } from "$lib/tree/scene";
@@ -153,5 +154,31 @@ describe("progress", () => {
     expect(newer("1.10.0", "1.9.9")).toBe(true);
     expect(newer("1.1.0", "1.1")).toBe(false);
     expect(newer("1.0.9", "1.1.0")).toBe(false);
+  });
+});
+
+describe("sockets", () => {
+  test("open ones come first, and a gem past them shows as planned in a locked one", () => {
+    expect(row(["A"], 3).map((s) => [s.nth, s.gem ?? null, s.locked])).toEqual([[1, "A", false], [2, null, false], [3, null, false], [4, null, true], [5, null, true]]);
+    expect(row(["A", "B", "C"], 2)[2]).toMatchObject({ gem: "C", locked: true });
+  });
+  test("each locked one names what opens it", () => {
+    expect([3, 4, 5].map(opener)).toEqual(["Lesser Jeweller's Orb", "Greater Jeweller's Orb", "Perfect Jeweller's Orb"]);
+    expect(cutWith(1)).toBeGreaterThanOrEqual(1);
+  });
+  test("numbered slots belong together", () => {
+    expect(family("Ring 2")).toBe(family("Ring 1"));
+    expect(family("Helmet")).toBe("Helmet");
+  });
+});
+
+describe("the game's file", () => {
+  test("what the character has is for level 1, the rest follows a point at a time", () => {
+    const nodes = new Map([0, 1, 2, 3, 4].map((id) => [id, { id, kind: id ? "normal" : "classStart", asc: null, links: [id - 1, id + 1].filter((x) => x >= 0 && x < 5) }]));
+    const got = nodeLevels([1, 2, 3, 4], nodes as never, new Set([1, 2]), 50);
+    expect(got.map(([id]) => id)).toEqual([1, 2, 3, 4]);
+    expect(got.slice(0, 2).map(([, l]) => l)).toEqual([1, 1]);
+    for (const [i, [, l]] of got.entries()) if (i > 1) expect(pointsAt(l)).toBeGreaterThanOrEqual(i + 1);
+    expect(nodeLevels([1, 2, 3, 4], nodes as never, new Set(), 2).every(([, l]) => l <= 2)).toBe(true);
   });
 });

@@ -6,9 +6,11 @@
   import { gear, type Rival, type SlotRow } from "./gear.svelte";
   import { hub } from "./hub.svelte";
   import Moves from "./Moves.svelte";
+  import { bench } from "./bench.svelte";
   import MustHave from "./MustHave.svelte";
   import Share from "./Share.svelte";
   import { tip } from "./tip.svelte";
+  import UniqueBrowser from "./UniqueBrowser.svelte";
 
   let open = $state<string | null>(null);
   $effect(() => {
@@ -28,8 +30,14 @@
   const tryOn = (r: SlotRow, v: Rival) => hub.edit(`${r.label}: ${stripPobText(v.item.name)}`, () => engine.equipItemRaw(v.item.text!, r.slot));
 </script>
 
-<div class="page">
-  {#if !hub.watch || !hub.on.length}
+<div class="page" data-drop-slot="gear:out">
+  <div class="seg" role="group" aria-label="What to look through">
+    <button class={{ on: bench.items === "builds" }} onclick={() => (bench.items = "builds")}>What builds wear</button>
+    <button class={{ on: bench.items === "all" }} onclick={() => (bench.items = "all")}>Every unique</button>
+  </div>
+  {#if bench.items === "all"}<UniqueBrowser />
+  {:else if !hub.watch || !hub.on.length}
+    <MustHave />
     <p class="dim">{!hub.refs.length ? "Your watchlist is empty. Tick a world list above, or add a build on the Watchlists tab." : "Turn the watchlist on and tick a build to compare gear."}</p>
   {:else}
     <header>
@@ -60,8 +68,8 @@
               {/if}
               <h4>Their items on your build</h4>
               {#each r.rivals as v, i (i)}
-                <div class="rival">
-                  <span class={["who", { app: hub.byApp(v.ref) }]} title={hub.byApp(v.ref) ? "From the app" : "Yours"}>{v.ref.label}</span>
+                <div class="rival" role="group" aria-label={stripPobText(v.item.name)} onpointerdown={(e) => v.preview && bench.dragItem(e, { name: stripPobText(v.item.name), base: null, rarity: v.item.rarity, slot: r.slot }, (to) => void hub.edit(`${to}: ${stripPobText(v.item.name)}`, () => engine.equipItemRaw(v.item.text!, to)))}>
+                  <span class={["who", hub.whose(v.ref)]} title={{ yours: "Yours", app: "From the app", pick: hub.pickTitle }[hub.whose(v.ref)]}>{v.ref.label}</span>
                   <span class={["item", v.item.rarity.toLowerCase()]} role="note" onmouseenter={(e) => v.item.text && tip.item(e, v.item.text, r.slot)} onmouseleave={tip.hide}>{stripPobText(v.item.name)}</span>
                   <span class="res">
                     {#if v.preview}<Moves list={v.moves} most={4} />{#if !v.wearable}<small class="warn">Needs {v.preview.requirementsShort.join(", ")}</small>{/if}{:else}<small>{v.wish ? "A wish from the guide, not a real item" : "Can't be read"}</small>{/if}
@@ -78,6 +86,27 @@
 </div>
 
 <style>
+  .seg {
+    display: inline-flex;
+    overflow: hidden;
+    border: 1px solid var(--line-1);
+    border-radius: var(--r-2);
+  }
+  .seg button {
+    padding: 4px 12px;
+    border: 0;
+    background: transparent;
+    color: var(--fg-2);
+    font: inherit;
+    cursor: var(--cursor-pointer, pointer);
+  }
+  .seg button.on {
+    background: var(--bg-active);
+    color: var(--fg-0);
+  }
+  .seg + :global(*) {
+    margin-top: 14px;
+  }
   h3 {
     margin: 18px 0 4px;
     font-size: var(--fs-md);
@@ -88,6 +117,9 @@
   }
   .who.app {
     border-color: var(--from-app);
+  }
+  .who.pick {
+    border-color: var(--from-picks);
   }
   .page {
     flex: 1;

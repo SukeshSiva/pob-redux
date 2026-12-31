@@ -11,13 +11,16 @@
 {#if drag}
   <div class="ghost" aria-hidden="true" style:translate={`${drag.x + 10}px ${drag.y + 10}px`}
     style:--rarity={rarity[drag.art.rarity ?? ""] ?? "var(--line-2)"}>
-    <ItemIcon item={{ game: game.current, name: drag.art.name, baseName: drag.art.baseName, rarity: drag.art.rarity }} fallback={drag.art.name} />
+    {#if drag.art.label}<span class="label">{drag.art.label}</span>{:else if drag.art.icon}<img src={drag.art.icon} alt="" />{:else}<ItemIcon item={{ game: game.current, name: drag.art.name, baseName: drag.art.baseName, rarity: drag.art.rarity }} fallback={drag.art.name} />{/if}
     {#if drag.copy}<span class="copy"><Icon name="plus" size={10} /></span>{/if}
   </div>
 {/if}
 
 <style>
   .ghost { position: fixed; left: 0; top: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 4px; border: 1px solid var(--rarity); border-radius: 3px; background: color-mix(in oklab, var(--bg-0) 85%, transparent); box-shadow: 0 4px 14px rgb(0 0 0 / 0.5); pointer-events: none; }
+  .ghost:has(.label) { width: auto; height: auto; padding: 6px 10px; }
+  .label { color: var(--fg-0); font-size: var(--fs-sm); white-space: nowrap; }
+  img { max-width: 100%; max-height: 100%; }
   .copy { position: absolute; right: -6px; bottom: -6px; display: grid; place-items: center; width: 16px; height: 16px; border: 1px solid var(--fg-2); border-radius: 4px; background: var(--bg-1); color: var(--fg-0); }
   :global(html.item-dragging), :global(html.item-dragging *) { user-select: none; }
 </style>

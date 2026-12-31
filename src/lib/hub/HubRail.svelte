@@ -3,6 +3,7 @@
   import MoreMenu from "$lib/components/MoreMenu.svelte";
   import { formatDate } from "$lib/i18n/format";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
+  import { canDrop, itemDrag, startItemDrag } from "$lib/item-drag.svelte";
   import { build } from "$lib/state/build.svelte";
   import { game } from "$lib/state/game.svelte";
   import { ggg } from "$lib/state/ggg.svelte";
@@ -12,7 +13,10 @@
   import type { Plan } from "./types";
 
   let picking = $state(false);
-  let naming = $state<{ from: "character" | "open" | "blank"; name: string } | null>(null);
+  /** A new version in a project (null: in none), or a new project when `project` is not set. */
+  let naming = $state<{ from: "character" | "open" | "blank"; name: string; project?: string | null } | null>(null);
+  let renamingProject = $state<string | null>(null);
+  let folded = $state<Record<string, boolean>>({});
   let renaming = $state.raw<Plan | null>(null);
   let draft = $state("");
   let clock = $state(Date.now());
@@ -60,19 +64,32 @@
       hub.problems = [message(e)];
     }
   }
-  function start() {
+  const loose = $derived(hub.versions(null));
+  function start(project?: string | null) {
     const from = c ? "character" : "blank";
-    naming = { from, name: hub.nextName(`${c?.name ?? "My"} build`) };
+    if (project === undefined) naming = { from, name: "" };
+    else naming = { from: hub.project === project && hub.plan ? "open" : from, project, name: hub.nextName(project ? "Version 1" : `${c?.name ?? "My"} build`, project) };
   }
+  /** Drag a build onto another project to move it there. */
+  function drag(e: PointerEvent, p: Plan) {
+    startItemDrag(e, {
+      itemId: -1,
+      art: { name: p.name, baseName: null, rarity: null, label: p.name },
+      from: `project:${p.project ?? ""}`,
+      fits: ["project:", ...hub.projects.map((x) => `project:${x}`)],
+      drop: (to) => void hub.movePlan(p, to.slice(8) || null),
+    });
+  }
+  const hot = (project: string | null) => itemDrag.current?.over === `project:${project ?? ""}` && canDrop(itemDrag.current, itemDrag.current.over);
   async function create() {
     const n = naming;
     if (!n?.name.trim()) return;
-    if (n.from === "blank") {
+    if (n.from === "blank" && !c) {
       naming = null;
       ui.newBuildOpen = true;
       return;
     }
-    if (await hub.create(n.name.trim(), n.from)) naming = null;
+    if (n.project === undefined ? await hub.newProject(n.name, n.from) : await hub.create(n.name.trim(), n.from, { project: n.project })) naming = null;
   }
   async function open(path: string) {
     if (same(path, hub.file)) return;
@@ -80,6 +97,30 @@
   }
   const folder = () => hub.work("Opening the folder", async () => revealItemInDir(await hub.call<string>("folder")));
 </script>
+
+{#snippet version(p: Plan)}
+  {const on = $derived(same(p.path, hub.base?.path))}
+  <div class="row">
+    {#if renaming === p}
+      <input class="input" bind:value={draft} {@attach focus} onblur={() => { const p = renaming; renaming = null; if (p) void hub.renamePlan(p, draft); }} onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") renaming = null; }} />
+    {:else}
+      <button class={["build", { on }]} disabled={!!hub.busy} onpointerdown={(e) => drag(e, p)} onclick={() => open(p.path)}><b>{p.name}</b>{#if hub.planned === p}<small class="ok">In the game</small>{/if}{#if on && build.info?.unsaved}<small>Not saved yet</small>{/if}</button>
+      <MoreMenu align="end" label={`Options for ${p.name}`} items={[{ label: "Rename", onclick: () => { draft = p.name; renaming = p; } }, ...[null, ...hub.projects].filter((x) => x !== p.project).map((x) => ({ label: x ? `Move to ${x}` : "Take out of the project", onclick: () => void hub.movePlan(p, x) })), { label: "Remove", danger: true, disabled: on, onclick: () => void hub.removePlan(p) }]} />
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet form()}
+  {#if naming}
+    <form onsubmit={(e) => { e.preventDefault(); void create(); }}>
+      {#if c}<input class="input" bind:value={naming.name} placeholder={naming.project === undefined ? "Name, such as Heavy bleed" : "Name"} aria-label="Name" {@attach focus} />{/if}
+      <label><input type="radio" bind:group={naming.from} value="character" disabled={!c} /> From my character</label>
+      <label><input type="radio" bind:group={naming.from} value="open" /> Copy of what is open</label>
+      <label title="Your class and level, with nothing taken and nothing worn"><input type="radio" bind:group={naming.from} value="blank" /> From scratch</label>
+      <div class="two"><button class="btn sm primary" disabled={!!hub.busy || (!!c && !naming.name.trim())}>{c ? "Create" : "Pick a class"}</button><button type="button" class="btn sm ghost" onclick={() => (naming = null)}>Cancel</button></div>
+    </form>
+  {/if}
+{/snippet}
 
 <aside class="rail">
   <section>
@@ -130,29 +171,39 @@
   </section>
 
   <section class="plans">
-    <h3>My builds</h3>
-    {#each hub.myPlans as p (p.path)}
-      {const on = $derived(same(p.path, hub.base?.path))}
-      <div class="row">
-        {#if renaming === p}
-          <input class="input" bind:value={draft} {@attach focus} onblur={() => { const p = renaming; renaming = null; if (p) void hub.renamePlan(p, draft); }} onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") renaming = null; }} />
-        {:else}
-          <button class={["build", { on }]} disabled={!!hub.busy} onclick={() => open(p.path)}><b>{p.name}</b>{#if on && build.info?.unsaved}<small>Not saved yet</small>{/if}</button>
-          <MoreMenu align="end" label={`Options for ${p.name}`} items={[{ label: "Rename", onclick: () => { draft = p.name; renaming = p; } }, { label: "Remove", danger: true, disabled: on, onclick: () => void hub.removePlan(p) }]} />
+    {#each hub.projects as project (project)}
+      {const list = $derived(hub.versions(project))}
+      {const here = $derived(hub.project === project)}
+      {const shut = $derived(folded[project] ?? !here)}
+      <div class={["project", { here, hot: hot(project) }]} data-drop-slot={`project:${project}`}>
+        <div class="row">
+          {#if renamingProject === project}
+            <input class="input" bind:value={draft} {@attach focus} onblur={() => { const p = renamingProject; renamingProject = null; if (p) void hub.renameProject(p, draft); }} onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") renamingProject = null; }} />
+          {:else}
+            <button class="line title" aria-expanded={!shut} onclick={() => (folded[project] = !shut)}><Icon name={shut ? "caret-right" : "caret-down"} size={11} /><b>{project}</b><small>{list.length}</small></button>
+            <button class="btn sm ghost icon" title="New version in this project" aria-label={`New version in ${project}`} disabled={!!hub.busy} onclick={() => { folded[project] = false; start(project); }}><Icon name="plus" size={12} /></button>
+            <MoreMenu align="end" label={`Options for ${project}`} items={[{ label: "Rename", onclick: () => { draft = project; renamingProject = project; } }, { label: "Remove", danger: true, disabled: here && !!hub.plan, onclick: () => void hub.removeProject(project) }]} />
+          {/if}
+        </div>
+        {#if !shut}
+          {#each list as p (p.path)}{@render version(p)}{:else}{#if naming?.project !== project}<p class="dim">Nothing in here yet.</p>{/if}{/each}
+          {#if naming?.project === project}{@render form()}{/if}
         {/if}
       </div>
-    {:else}<p class="dim">No builds yet. Start one from your character and change whatever you like.</p>{/each}
+    {/each}
 
-    {#if naming}
-      <form onsubmit={(e) => { e.preventDefault(); void create(); }}>
-        {#if naming.from !== "blank"}<input class="input" bind:value={naming.name} aria-label="Name" {@attach focus} />{/if}
-        <label><input type="radio" bind:group={naming.from} value="character" disabled={!c} /> From my character</label>
-        <label><input type="radio" bind:group={naming.from} value="open" /> Copy of what is open</label>
-        <label><input type="radio" bind:group={naming.from} value="blank" /> From scratch</label>
-        <div class="two"><button class="btn sm primary" disabled={!!hub.busy}>{naming.from === "blank" ? "Pick a class" : "Create"}</button><button type="button" class="btn sm ghost" onclick={() => (naming = null)}>Cancel</button></div>
-      </form>
+    {#if loose.length || naming?.project === null || !hub.projects.length}
+      <div class={["project", { hot: hot(null) }]} data-drop-slot="project:">
+        <h3>{hub.projects.length ? "In no project" : "My builds"}</h3>
+        {#each loose as p (p.path)}{@render version(p)}{:else}<p class="dim">No builds yet. Start one from your character and change whatever you like.</p>{/each}
+        {#if naming?.project === null}{@render form()}{/if}
+      </div>
+    {/if}
+
+    {#if naming && naming.project === undefined}{@render form()}
     {:else}
-      <button class="btn new" disabled={!!hub.busy} onclick={start}><Icon name="plus" size={13} /> New build</button>
+      <button class="btn new" disabled={!!hub.busy || !c} title="A project holds the versions of one idea, such as a bleed build, and has its own watchlist" onclick={() => start()}><Icon name="plus" size={13} /> New project</button>
+      {#if !hub.projects.length && !naming}<button class="btn sm ghost new" disabled={!!hub.busy} onclick={() => start(null)}>New build without a project</button>{/if}
     {/if}
   </section>
 
@@ -298,6 +349,31 @@
     border-color: var(--focus);
     background: var(--bg-3);
     color: var(--fg-0);
+  }
+  .project {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid transparent;
+    border-radius: var(--r-1);
+  }
+  .project.here {
+    border-color: var(--line-1);
+    background: var(--bg-2);
+  }
+  .project.hot {
+    border-color: var(--focus);
+  }
+  .title {
+    justify-content: flex-start;
+    overflow-wrap: anywhere;
+  }
+  .title small {
+    margin-left: auto;
+  }
+  .ok {
+    color: var(--ok);
   }
   .now {
     flex: 1;

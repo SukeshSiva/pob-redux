@@ -46,6 +46,14 @@ fn maxroll_colour_notes_choose_the_attribute() {
     let exported = engine.call("export_game_build", &json!({})).unwrap();
     let file: Value = serde_json::from_str(exported["files"][0]["json"].as_str().unwrap()).unwrap();
 
+    let guided = engine.call("export_game_build", &json!({ "mode": "current", "guide": [[id, 37]], "name": "Bleed - Version 1" })).unwrap();
+    let guided: Value = serde_json::from_str(guided["files"][0]["json"].as_str().unwrap()).unwrap();
+    assert_eq!(guided["name"], "Bleed - Version 1");
+    let entry = guided["passives"].as_array().unwrap().iter().find(|p| p["id"] == string_id).unwrap();
+    assert_eq!(entry["level_interval"], json!([37, 100]));
+    assert_eq!(guided["passives"].as_array().unwrap().iter().filter(|p| p.get("level_interval").is_some()).count(), 1);
+    assert!(file["passives"].as_array().unwrap().iter().all(|p| p.get("level_interval").is_none()), "levels only when asked for");
+
     for (next, recommended, expected) in [(INT, DEX, "Dexterity"), (DEX, INT, "Intelligence"), (DEX, STR, "Strength")] {
         let mut file = file.clone();
         let passive = file["passives"]
