@@ -98,5 +98,5 @@ await back();
 await git("merge", "--ff-only", trial);
 await git("branch", "-d", trial);
 console.log(`Done: ${branch} now has PoB Redux ${version}. Take it out again with: bun run fork:update --undo`);
-if (pins) console.log("Path of Building's data moved too: update both checkouts and run bun run sync before you build (CONTRIBUTING.md, Update the bundled PoB data).");
+if (pins) console.log("Path of Building's data moved too: update both checkouts and run bun run sync:fast before you build (CONTRIBUTING.md, Update the bundled PoB data).");
 console.log("Next: run the Rust tests, build the app and open one of your builds before you release it.");
