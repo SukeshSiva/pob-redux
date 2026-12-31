@@ -313,7 +313,7 @@
   "chat_open_trade": "Open trade site",
 
   "settings_version": "App version",
-  "settings_version_hint": "Checked once shortly after start. Installing replaces the app and needs a restart.",
+  "settings_version_hint": "Checked once shortly after start. A newer one opens on its download page.",
   "settings_version_ready": "{version} ready",
   "settings_version_checking": "checking…",
   "settings_version_failed": "check failed",

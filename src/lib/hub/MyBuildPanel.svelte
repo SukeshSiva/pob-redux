@@ -189,6 +189,10 @@
   .left {
     align-self: flex-start;
   }
+  /* The column scrolls; without this a long one squashes what can hide its overflow. */
+  .mine > :global(*) {
+    flex-shrink: 0;
+  }
   .flip {
     display: flex;
     overflow: hidden;

@@ -7,11 +7,13 @@
   import { game } from "$lib/state/game.svelte";
   import { goTo } from "$lib/state/tabs.svelte";
   import GemChip from "./GemChip.svelte";
+  import ComingUp from "./ComingUp.svelte";
   import { hub } from "./hub.svelte";
   import MainSkill from "./MainSkill.svelte";
   import MiniTree from "./MiniTree.svelte";
   import MustHave from "./MustHave.svelte";
   import NextPicks from "./NextPicks.svelte";
+  import Standing from "./Standing.svelte";
   import { tip } from "./tip.svelte";
 
   data.use("stats", "gear", "summary");
@@ -30,7 +32,7 @@
     if (spare.main > 0) out.push({ text: `${spare.main} passive ${spare.main === 1 ? "point" : "points"} to spend`, view: "tree" });
     if (spare.ascendancy) out.push({ text: `${spare.ascendancy} ascendancy points to spend`, view: "tree" });
     const low = resists.filter(([, k]) => k !== "ChaosResist" && data.n(k) < 75);
-    if (low.length) out.push({ text: `${low.map(([l, k]) => `${l} ${n(data.n(k))}%`).join(", ")} is under the 75% cap`, view: "items" });
+    if (low.length) out.push({ text: `${low.map(([l, k]) => `${l} ${n(data.n(k))}%`).join(", ")} ${low.length > 1 ? "are" : "is"} under the 75% cap`, view: "items" });
     const main = groups.find((g) => g.isMainSkill);
     if (main && main.gems.filter((x) => x.support).length < 3) out.push({ text: `Your main skill has only ${main.gems.filter((x) => x.support).length} supports`, view: "skills" });
     if ((hub.now.SpiritUnreserved ?? 0) >= 30) out.push({ text: `${n(hub.now.SpiritUnreserved!)} spirit unused`, view: "skills" });
@@ -57,6 +59,7 @@
     {#each resists as [label, key, colour] (key)}<div class="stat"><small>{label}</small><b class="num" style:color={`var(${colour})`}>{n(data.n(key))}%</b></div>{/each}
   </div>
   <MainSkill />
+  <Standing items={data.items} />
 
   <div class="cols">
     <div class="col">
@@ -64,6 +67,7 @@
       <h2>Up next</h2>
       {#each todo as t (t.text)}<button class="todo" onclick={() => goTo(t.view)}>{t.text}</button>{/each}
       <NextPicks most={4} />
+      <ComingUp />
     </section>
     <section>
       <div class="h"><h2>Skill tree</h2><button class="btn sm ghost" onclick={() => goTo("tree")}>Open</button></div>

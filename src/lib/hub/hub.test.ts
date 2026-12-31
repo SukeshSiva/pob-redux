@@ -2,6 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { affixes, affixKind, at, blendSkills, change, countNodes, heatAt, heatShare, isWish, levelInName, verdict } from "./levels";
 import { mustHaves, pointsAt, stepped, trimTree } from "./steps";
+import { coming, mostNodes, mostSkills, newer, standing } from "./progress";
 import { curate, trustOf, type Candidate, styles } from "./curate";
 import { weather } from "$lib/tree/scene";
 
@@ -132,5 +133,25 @@ describe("stepping stones", () => {
     expect(pointsAt(1)).toBe(0);
     expect(pointsAt(50)).toBe(61);
     expect(pointsAt(100)).toBe(123);
+  });
+});
+
+describe("progress", () => {
+  const fact = (level: number, kind = "support") => ({ level, tier: 1, kind, uncut: `Uncut Gem (${level})` });
+  const pick = (name: string, weight: number, links: { name: string; by: number[]; weight: number }[] = []) => ({ name, by: [1], weight, links });
+  test("a gem is coming when it opens within five levels and you lack it", () => {
+    const facts = { Now: fact(50, "skill"), Soon: fact(52, "skill"), Late: fact(56, "skill"), Mine: fact(53), Link: fact(55), Old: fact(54, "lineage") };
+    const link = (name: string, weight = 1) => ({ name, by: [1], weight });
+    const got = coming([pick("Now", 3, [link("Link"), link("Mine"), link("Old")]), pick("Soon", 2, [link("Link", 2)]), pick("Late", 3)], facts, new Set(["Mine"]), 50);
+    expect(got.map((g) => [g.name, g.level, g.for])).toEqual([["Soon", 52, null], ["Link", 55, "Soon"]]);
+  });
+  test("standing counts only what at least half of the builds have", () => {
+    expect(standing(mostNodes(new Map([[1, 1], [2, 0.5], [3, 0.4]])), new Set([2, 3]))).toEqual({ have: 1, of: 2 });
+    expect(mostSkills([pick("A", 2), pick("B", 1)], 4)).toEqual(["A"]);
+  });
+  test("a release is newer by its numbers, not its letters", () => {
+    expect(newer("1.10.0", "1.9.9")).toBe(true);
+    expect(newer("1.1.0", "1.1")).toBe(false);
+    expect(newer("1.0.9", "1.1.0")).toBe(false);
   });
 });

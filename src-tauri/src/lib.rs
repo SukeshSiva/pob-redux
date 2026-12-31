@@ -390,11 +390,25 @@ fn open_on_start() -> Option<String> {
         .or_else(|| std::env::var("POB_REDUX_OPEN").ok().filter(|p| Path::new(p).is_file()))
 }
 
+/// The version of this fork's newest release, from its tag `exilodus-1.2.3`.
+#[tauri::command]
+async fn latest_release() -> Result<String, String> {
+    let url = "https://api.github.com/repos/SukeshSiva/pob-redux/releases/latest";
+    let reply = fetch_client()?.get(url).send().await.and_then(|r| r.error_for_status()).map_err(|e| e.to_string())?;
+    let release: serde_json::Value = serde_json::from_slice(&reply.bytes().await.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let tag = release["tag_name"].as_str().and_then(|t| t.strip_prefix("exilodus-"));
+    tag.map(str::to_owned).ok_or_else(|| "the newest release has no version".into())
+}
+
 /// How this copy gets updates. The updater replaces the running binary, which on
 /// Linux only works for an AppImage. An AUR install updates through pacman, a Nix
 /// install through Nix, and a .deb or .rpm install has to fetch the new package.
 #[tauri::command]
 fn update_method() -> &'static str {
+    // This fork is a zip on Windows, with nothing the updater could replace.
+    if cfg!(windows) {
+        return "package";
+    }
     if !cfg!(target_os = "linux") || std::env::var_os("APPIMAGE").is_some() {
         return "self";
     }
@@ -1653,6 +1667,7 @@ pub fn run() {
             gpu::set_graphics,
             gpu::end_gpu_trial,
             update_method,
+            latest_release,
             take_open_link,
             link_handler::link_handlers,
             link_handler::set_link_handler,

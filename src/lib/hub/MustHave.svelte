@@ -2,8 +2,9 @@
   import { engine, type ItemInfo } from "$lib/engine.svelte";
   import { build } from "$lib/state/build.svelte";
   import { stripPobText } from "$lib/pobtext";
-  import { hub } from "./hub.svelte";
-  import { mustHaves, STEPS, type MustHave } from "./steps";
+  import { hub, message } from "./hub.svelte";
+  import { shop } from "./shop";
+  import { hasItem, mustHaves, STEPS, type MustHave } from "./steps";
   import Share from "./Share.svelte";
   import { tip } from "./tip.svelte";
 
@@ -21,8 +22,25 @@
     void build.info?.generation;
     void engine.getItems().then((r) => (mine = r.items), () => {});
   });
-  const have = (m: MustHave) => mine.some((i) => (m.unique ? stripPobText(i.title ?? i.name).split(",")[0]!.trim() === m.name : i.baseName === m.name));
-  const slotOf = (m: MustHave) => (/^(Ring|Charm)$/.test(m.slot) ? `${m.slot} 1` : m.slot);
+  const have = (m: MustHave) => hasItem(mine, m);
+  let finding = $state("");
+  async function find(m: MustHave) {
+    finding = m.name;
+    try {
+      await shop(rawOf(m), slotOf(m), m.unique);
+    } catch (e) {
+      hub.problems = [`Trade search for ${m.name}: ${message(e)}`];
+    } finally {
+      finding = "";
+    }
+  }
+  /** A guide may only name an item: name and base are enough to search for it. */
+  const rawOf = (m: MustHave) => m.text ?? `Rarity: ${m.unique ? "UNIQUE" : "RARE"}\n${m.unique ? m.name : "New Item"}\n${m.base}`;
+  /** A slot of its kind by the name the engine knows. Jewels go in sockets of the tree. */
+  const slotOf = (m: MustHave) => {
+    if (m.slot === "Jewel") return `Jewel ${[...(hub.model?.nodes.values() ?? [])].find((n) => n.kind === "socket" && !n.hidden)?.id}`;
+    return /^(Weapon|Ring|Charm|Flask)$/.test(m.slot) ? `${m.slot} 1` : m.slot;
+  };
 </script>
 
 {#each parts as p (p.name)}
@@ -36,7 +54,8 @@
           <span class={["item", { unique: m.unique }]} role="note" onmouseenter={(e) => m.text && tip.item(e, m.text, slotOf(m))} onmouseleave={tip.hide}>{stripPobText(m.name)}</span>
           <small>{m.slot}</small>
           <Share n={m.by.length} of={p.of} title={hub.names(builds.filter((b) => m.by.includes(b.id)).map((b) => ({ label: b.label, ref: b })))} />
-          {#if !now && !got && m.text}<button class="btn sm ghost" disabled={build.busy > 0} title="Puts a copy in your plan. Undo takes it off again." onclick={() => hub.edit(`Tried on ${m.name}`, () => engine.equipItemRaw(m.text!, slotOf(m)))}>Try on</button>{/if}
+          {#if !got && m.base}<button class="btn sm ghost" disabled={!!finding} title="Opens a search for it on the official trade site" onclick={() => find(m)}>{finding === m.name ? "Opening" : "Trade"}</button>{/if}
+          {#if !now && !got && m.text && m.slot !== "Jewel"}<button class="btn sm ghost" disabled={build.busy > 0} title="Puts a copy in your plan. Undo takes it off again." onclick={() => hub.edit(`Tried on ${m.name}`, () => engine.equipItemRaw(m.text!))}>Try on</button>{/if}
         </li>
       {/each}
     </ul>
@@ -71,7 +90,7 @@
   }
   ul {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
     gap: 2px 18px;
     margin: 0;
     padding: 0;
@@ -115,6 +134,7 @@
   }
   li small {
     margin-right: auto;
+    white-space: nowrap;
   }
   p {
     margin: 0;

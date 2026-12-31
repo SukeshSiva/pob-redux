@@ -80,6 +80,8 @@ The user's own expectations, and how the app stands against each.
 - [x] AI enhanced copy of your build with a reason for every change
 - [x] Named copies: version 1, version 1.1, or any name
 - [x] Websites as bookmarks that open inside the app
+- [x] Up next: points, resistances, best passives and the gems that open soon, in one place
+- [x] The app says when a newer PoB Exilodus is out and opens its download page
 
 ## 2. Done before the redesign
 
@@ -106,12 +108,11 @@ The user's own expectations, and how the app stands against each.
 
 Suggested from what you asked for so far:
 
-- [ ] "Next session" card: the three things to do before you log off, picked from passives, gems and gear
-- [ ] Shopping list: every Must have you lack, with a trade search per item
-- [ ] Gem reminder: which uncut gems to keep because a plan needs them within the next 5 levels
+- [x] Every Must have you lack has a Trade button that opens the search for it
+- [x] Gem reminder: which uncut gems to keep because your watchlist uses them within the next 5 levels
 - [ ] Two builds side by side on one tree, each in its own colour
 - [ ] What changed since last week in a world list
-- [ ] Level-up check: sync your character and see how far you are from the step for your level
+- [x] How close you are: passives, skills and gear against most of your watchlist, at your level
 
 ## 4. Later
 
@@ -133,7 +134,7 @@ The app never downloads game data while it runs. After a patch:
 
 1. Path of Building Community updates its data. For big patches this takes days.
 2. PoB Redux moves to that version and releases.
-3. We merge that release, rebuild and test. Users then get it as a normal app update.
+3. We merge that release, rebuild and test. The app then says that a newer version is out.
 
 A build saved on an older passive tree still counts for skills, gear and stats, but not for the heatmap,
 because passive ids can change between trees.

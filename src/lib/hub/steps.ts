@@ -1,3 +1,4 @@
+import { stripPobText } from "$lib/pobtext";
 import type { TNode } from "$lib/tree/model";
 import { ACTS, at, levelInName, type Snapshot } from "./levels";
 import type { GearUse, SkillUse, Stage } from "./types";
@@ -90,6 +91,9 @@ export function wearable(r: Staged & { items: GearUse[] }, level: number): GearU
 }
 
 export type MustHave = { name: string; base: string; slot: string; unique: boolean; by: number[]; text?: string };
+/** Whether one of these items is it: a unique by name, anything else by base. */
+export const hasItem = (items: { name: string; title?: string | null; baseName?: string | null }[], m: MustHave) =>
+  items.some((i) => (m.unique ? stripPobText(i.title ?? i.name).split(",")[0]!.trim() === m.name : i.baseName === m.name));
 type Geared = Staged & { id: number; items: GearUse[] };
 
 const LATE = 75;

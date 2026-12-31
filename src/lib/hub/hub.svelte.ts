@@ -166,9 +166,9 @@ class Hub {
     else this.markNext = on;
     this.keep();
   }
-  private step(r: Reference): Snapshot {
+  private step(r: Reference, level = this.level): Snapshot {
     const tree = this.model?.version === r.treeVersion ? this.model : null;
-    return stepped(r, this.level, { nodes: tree?.nodes ?? null, gemLevel: (name) => this.facts[name]?.level });
+    return stepped(r, level, { nodes: tree?.nodes ?? null, gemLevel: (name) => this.facts[name]?.level });
   }
   /** The level of the open build, followed as it changes. */
   atMine = $state(false);
@@ -208,6 +208,19 @@ class Hub {
       w.builds.flatMap((r) => (this.level === null ? setups(r, this.gearOf.length === 1) : [this.step(r)]).map((snap, i) => ({ id: r.id - i, label: snap.name === r.label ? r.label : `${r.label} (${snap.name.split(" - ")[0]})`, ref: r, snap, rank: 1 }))),
     ),
   ]);
+  /** What the ticked builds do at a level, whichever level the tabs show. */
+  atLevel(level: number) {
+    const builds = this.watch ? this.gearOf.map((r) => ({ id: r.id, ref: r, snap: this.step(r, level), rank: r.id > 0 && this.stars ? r.rank : 1 })) : [];
+    const onTree = builds.filter((b) => b.ref.treeVersion === build.tree?.treeVersion && b.snap.nodes.length);
+    return {
+      builds,
+      weight: builds.reduce((n, b) => n + b.rank, 0),
+      skills: blendSkills(builds.map((b) => ({ id: b.id, skills: b.snap.skills, rank: b.rank }))),
+      shares: nodeShare(onTree.map((b) => ({ nodes: b.snap.nodes, rank: b.rank }))),
+    };
+  }
+  /** Every gem in the open build, by name. */
+  readonly myGems = $derived(new Set((build.skills?.socketGroups ?? []).flatMap((g) => g.gems.map((x) => x.nameSpec ?? x.name ?? ""))));
   readonly skills = $derived(blendSkills(this.shown.map((s) => ({ id: s.id, skills: s.snap.skills, rank: s.rank }))));
   /** Node ids mean something else on another patch's tree. */
   readonly onTree = $derived(this.shown.filter((s) => s.ref.treeVersion === build.tree?.treeVersion && s.snap.nodes.length));

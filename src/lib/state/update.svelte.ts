@@ -1,10 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "$lib/engine.svelte";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { check, type Update } from "@tauri-apps/plugin-updater";
+import { getVersion } from "@tauri-apps/api/app";
+import type { Update } from "@tauri-apps/plugin-updater";
+import { newer } from "$lib/hub/progress";
 
 const KEY = "pob-redux:update";
-const DOWNLOAD_URL = "https://pobredux.com/#download";
+const DOWNLOAD_URL = "https://github.com/SukeshSiva/pob-redux/releases/latest";
 
 export type UpdatePhase = "idle" | "checking" | "available" | "downloading" | "ready" | "error";
 /** `self`: the app installs the update. `aur`: pacman does. `nix`: Nix does. `package`: a .deb or .rpm the user downloads. */
@@ -13,8 +15,8 @@ export type UpdateMethod = "self" | "aur" | "nix" | "package";
 /**
  * App auto-update. Checks once shortly after boot, then only when asked.
  *
- * The download is verified against the public key baked into the build before
- * anything is installed, so a compromised update host cannot ship a payload.
+ * This fork's releases are zips the user unpacks, so it only says that a newer
+ * one is there and opens its page.
  */
 class UpdateStore {
   phase = $state<UpdatePhase>("idle");
@@ -67,15 +69,13 @@ class UpdateStore {
     this.phase = "checking";
     this.error = null;
     try {
-      const found = await check();
-      if (!found) {
+      const [latest, mine] = await Promise.all([invoke<string>("latest_release"), getVersion()]);
+      if (!newer(latest, mine)) {
         this.phase = "idle";
         this.version = null;
         return;
       }
-      this.update = found;
-      this.version = found.version;
-      this.notes = found.body ?? null;
+      this.version = latest;
       this.phase = "available";
     } catch (e) {
       this.phase = manual ? "error" : "idle";
