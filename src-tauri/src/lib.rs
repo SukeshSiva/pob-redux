@@ -224,21 +224,26 @@ pub(crate) fn request_heap_reclaim() {
     NEEDS_MI_COLLECT.store(true, std::sync::atomic::Ordering::Release);
 }
 
-fn spawn_pool_reaper(app: tauri::AppHandle) {
+/// Hands this thread's freed memory, and what ended threads left, back to the system.
+fn give_back_memory() {
     // libmimalloc-sys re-exports only the allocation entry points; the symbol
     // itself is in the static library mimalloc links.
     extern "C" {
         fn mi_collect(force: bool);
     }
+    // SAFETY: mi_collect takes no pointers and is safe to call from
+    // any thread at any time.
+    unsafe { mi_collect(true) };
+}
+
+fn spawn_pool_reaper(app: tauri::AppHandle) {
     std::thread::spawn(move || {
         let mut collect_next = false;
         loop {
             std::thread::sleep(POOL_REAP_EVERY);
             let pending = NEEDS_MI_COLLECT.swap(false, std::sync::atomic::Ordering::AcqRel);
             if std::mem::take(&mut collect_next) || pending {
-                // SAFETY: mi_collect takes no pointers and is safe to call from
-                // any thread at any time.
-                unsafe { mi_collect(true) };
+                give_back_memory();
                 log::info!("pool: reclaimed the released workers' heaps");
             }
             collect_next = app.state::<AppState>().pool().shrink_if_idle(POOL_IDLE_RELEASE) > 0;
@@ -1566,6 +1571,9 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol("pobart", art::serve)
         .register_asynchronous_uri_scheme_protocol("pobplugin", plugins::serve)
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Focused(on) = event {
+                webview_keys::rest(window, !on);
+            }
             #[cfg(desktop)]
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" && tray::keeps_running(window.app_handle()) {
@@ -1590,6 +1598,7 @@ pub fn run() {
             let (game, first_run) = startup_game(handle, link.as_ref());
             log::info!("game: {}", game.id());
             log::info!("user dir: {}", user_dir.display());
+            pob_engine::on_tidy(give_back_memory);
             let rt = boot_runtime(handle, game, &user_dir);
             let pob_root = rt.pob_root.clone();
             let session = begin_session(handle);

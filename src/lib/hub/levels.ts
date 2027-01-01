@@ -35,20 +35,29 @@ export type SkillPick = Pick & { links: Pick[] };
 
 const ranked = <T extends Pick>(m: Map<string, T>) => [...m.values()].sort((a, b) => b.weight - a.weight || a.name.localeCompare(b.name));
 
-/** Every skill the builds use, most common first, with the supports they put in it. */
-export function blendSkills(builds: { id: number; skills: SkillUse[]; rank?: number }[]): SkillPick[] {
-  const skills = new Map<string, { name: string; by: number[]; weight: number; links: Map<string, Pick> }>();
+/** Some guides list a support first. The skill it is in leads its group; a group of only supports is no skill. */
+export const led = (skills: SkillUse[], isSupport: (name: string) => boolean): SkillUse[] =>
+  skills.flatMap((s) => {
+    if (!isSupport(s.name)) return [s];
+    const lead = s.links.find((l) => !isSupport(l));
+    return lead ? [{ ...s, name: lead, links: [s.name, ...s.links.filter((l) => l !== lead)] }] : [];
+  });
+
+/** Every skill the builds use, most common first, with the supports they put in it. `kin` gives all levels of a support one name; the one most builds use is shown. */
+export function blendSkills(builds: { id: number; skills: SkillUse[]; rank?: number }[], kin: (support: string) => string = (s) => s): SkillPick[] {
+  const skills = new Map<string, { name: string; by: number[]; weight: number; links: Map<string, Pick & { as: Map<string, number> }> }>();
   for (const b of builds) {
     for (const s of b.skills) {
-      const row = skills.get(s.name) ?? { name: s.name, by: [] as number[], weight: 0, links: new Map<string, Pick>() };
+      const row = skills.get(s.name) ?? { name: s.name, by: [] as number[], weight: 0, links: new Map<string, Pick & { as: Map<string, number> }>() };
       skills.set(s.name, row);
       if (!row.by.includes(b.id)) {
         row.by.push(b.id);
         row.weight += b.rank ?? 1;
       }
       for (const link of s.links) {
-        const l = row.links.get(link) ?? { name: link, by: [] as number[], weight: 0 };
-        row.links.set(link, l);
+        const l = row.links.get(kin(link)) ?? { name: link, by: [] as number[], weight: 0, as: new Map<string, number>() };
+        row.links.set(kin(link), l);
+        l.as.set(link, (l.as.get(link) ?? 0) + (b.rank ?? 1));
         if (!l.by.includes(b.id)) {
           l.by.push(b.id);
           l.weight += b.rank ?? 1;
@@ -56,7 +65,7 @@ export function blendSkills(builds: { id: number; skills: SkillUse[]; rank?: num
       }
     }
   }
-  return ranked(new Map([...skills].map(([k, v]) => [k, { name: v.name, by: v.by, weight: v.weight, links: ranked(v.links) }])));
+  return ranked(new Map([...skills].map(([k, v]) => [k, { name: v.name, by: v.by, weight: v.weight, links: ranked(new Map([...v.links].map(([key, { as, by, weight }]) => [key, { name: [...as].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]![0], by, weight }]))) }])));
 }
 
 export function countNodes(builds: { nodes: number[] }[]): Map<number, number> {

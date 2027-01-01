@@ -243,7 +243,7 @@
   const shownTabs = $derived(tabs.filter((t) => (MAIN.includes(t.id) && !ui.hiddenTabs.includes(t.id)) || (build.view === t.id && !appOptions.open && !sites.open)));
   const moreItems = $derived<MenuItem[]>([
     ...tabs.filter((t) => !MAIN.includes(t.id) && viewUsable(t.id)).map((t) => ({ label: t.label, onclick: () => openView(t.id) })),
-    { label: "Open or share a build file", separator: true, onclick: () => openView("import") },
+    { label: "Share or open a build file", separator: true, onclick: () => openView("import") },
     { label: hub.advanced.sidebar ? "Hide PoB's full stat list" : "Show PoB's full stat list", onclick: () => hub.setAdvanced("sidebar", !hub.advanced.sidebar) },
   ]);
   const pages = $derived.by(() => {

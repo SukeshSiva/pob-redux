@@ -14,8 +14,20 @@
 
   let worth = $state<{ group: number; base: number; gems: Record<number, number> } | null>(null);
 
-  const skills = $derived(bench.groups.filter((g) => !bench.isSpirit(g)).sort((a, b) => Number(b.isMainSkill) - Number(a.isMainSkill) || Number(!!a.source) - Number(!!b.source)));
-  const spirits = $derived(bench.groups.filter(bench.isSpirit));
+  const title = (g: SocketGroup) => nameOf(lead(g));
+  const skills = $derived(hub.inOrder(bench.groups.filter((g) => !bench.isSpirit(g)).sort((a, b) => Number(b.isMainSkill) - Number(a.isMainSkill) || Number(!!a.source) - Number(!!b.source)), title));
+  const spirits = $derived(hub.inOrder(bench.groups.filter(bench.isSpirit), title));
+  const listOf = (g: SocketGroup) => (bench.isSpirit(g) ? spirits : skills).map(title);
+  function shift(g: SocketGroup, by: number) {
+    const all = listOf(g);
+    const onto = all[all.indexOf(title(g)) + by];
+    if (onto) hub.reorder(all, title(g), onto);
+  }
+  /** Which edge the moved skill would land on. */
+  const edge = (g: SocketGroup) => {
+    const name = drag?.from?.slice(6) ?? "";
+    return listOf(g).indexOf(name) < listOf(g).indexOf(title(g)) ? "below" : "above";
+  };
   const main = $derived(bench.groups.find((g) => g.isMainSkill)?.index ?? null);
   $effect(() => gemArt.want(bench.groups.flatMap((g) => g.gems.map(nameOf))));
 
@@ -55,8 +67,9 @@
   {const x = $derived(lead(g))}
   {const own = $derived(inside(g))}
   {const open = $derived(bench.open(g))}
-  <div class={["card", { main: g.isMainSkill, off: !g.enabled, takes: takes(`gem:${g.index}`), over: over(`gem:${g.index}`) }]} data-drop-slot={`gem:${g.index}`}>
-    <div class="top" role="group" aria-label={nameOf(x)} onpointerdown={(e) => !g.source && bench.dragGem(e, nameOf(x), { group: g, gem: x })}>
+  {const spot = $derived(bench.spot(drag, nameOf(x)))}
+  <div class={["card", spot && over(spot) && edge(g), { main: g.isMainSkill, off: !g.enabled, takes: takes(`gem:${g.index}`), over: over(`gem:${g.index}`) }]} data-drop-slot={spot ?? `gem:${g.index}`}>
+    <div class="top" role="group" aria-label={nameOf(x)} title="Drag to put it where you like" onpointerdown={(e) => !(e.target as HTMLElement).closest("button") && bench.dragSkill(e, nameOf(x), listOf(g), g.source ? undefined : () => void bench.take(g, x))}>
       <GemChip name={nameOf(x)} dim={!x.enabled} hover={(e) => tip.show(e, () => engine.gemTooltip(g.index, x.index))} />
       <span class="end">
         <span class="lvl num" title="Gem level"><button aria-label="Level down" disabled={(x.level ?? 1) <= 1 || build.busy > 0 || !!g.source} onclick={() => step(g, x, -1)}>-</button>{x.level}<button aria-label="Level up" disabled={(x.level ?? 1) >= x.maxLevel || build.busy > 0 || !!g.source} onclick={() => step(g, x, 1)}>+</button></span>
@@ -67,10 +80,10 @@
       {#each row(own, open.count) as s (s.nth)}
         {const slot = $derived(`gem:${g.index}:${s.nth - 1}`)}
         {const needs = $derived(s.locked ? `Locked${opener(s.nth) ? `: a ${opener(s.nth)} opens it` : ""}` : "")}
-        <div class={["socket", { locked: s.locked, over: over(slot) }]} data-drop-slot={slot}>
+        <div class={["socket", { locked: s.locked, over: over(slot) }]} data-drop-slot={spot ?? slot}>
           {#if s.gem}
             {const v = $derived(share(g, s.gem))}
-            <button class={["hole full", { dim: !s.gem.enabled }]} disabled={build.busy > 0} aria-label={`${nameOf(s.gem)}. Click to swap, Delete to remove${needs && `. ${needs}`}`} onpointerdown={(e) => bench.dragGem(e, nameOf(s.gem!), { group: g, gem: s.gem! })} onkeydown={(e) => key(e, g, s.gem!)} onmouseenter={(e) => tip.show(e, () => engine.gemTooltip(g.index, s.gem!.index))} onmouseleave={tip.hide} onclick={() => bench.browse("support", g.index)}>
+            <button class={["hole full", { dim: !s.gem.enabled }]} disabled={build.busy > 0} aria-label={`${nameOf(s.gem)}. Click to swap, Delete to remove${needs && `. ${needs}`}`} onpointerdown={(e) => bench.dragGem(e, nameOf(s.gem!), { group: g, gem: s.gem! })} onkeydown={(e) => key(e, g, s.gem!)} onmouseenter={(e) => tip.show(e, () => engine.gemTooltip(g.index, s.gem!.index))} onmouseleave={tip.hide} onclick={() => bench.browse("support", g.index, s.locked)}>
               {#if gemArt.urls[nameOf(s.gem)]}<img src={gemArt.urls[nameOf(s.gem)]} alt="" />{/if}
               {#if s.locked}<span class="lock" title={needs}><Icon name="lock-simple" size={10} /></span>{/if}
             </button>
@@ -78,16 +91,16 @@
             <span class="name">{gameLocale.gem(nameOf(s.gem))}</span>
             {#if v !== null}<span class={["num worth", v > 0 ? "up" : "down"]} title="What this gem adds to your damage">{v > 0 ? "+" : ""}{formatNumber(v, { maximumFractionDigits: v < 10 ? 1 : 0 })}%</span>{/if}
           {:else}
-            <button class="hole" title={s.locked ? `${needs}. You can still plan a gem here.` : "Open socket: click to pick a support, or drop one here"} aria-label={s.locked ? needs : `Open socket ${s.nth} of ${nameOf(x)}`} onclick={() => bench.browse("support", g.index)}><Icon name={s.locked ? "lock-simple" : "plus"} size={12} /></button>
-            <span class="name">{s.locked ? "Locked" : "Open"}</span>
+            <button class="hole" title={s.locked ? `${needs}. Click to plan a gem for it already, or drop one here.` : "Open socket: click to pick a support, or drop one here"} aria-label={s.locked ? `Plan a gem for socket ${s.nth} of ${nameOf(x)}. ${needs}` : `Open socket ${s.nth} of ${nameOf(x)}`} onclick={() => bench.browse("support", g.index, s.locked)}><Icon name="plus" size={12} />{#if s.locked}<span class="lock"><Icon name="lock-simple" size={10} /></span>{/if}</button>
+            <span class="name">{s.locked ? "Plan" : "Open"}</span>
           {/if}
         </div>
       {/each}
     </div>
     <div class="foot">
-      <small title={open.own ? "As it is in the game" : "You don't have this gem yet: this is what it comes with at its level"}>{Math.min(own.length, open.count)} of {open.count} open used{open.count < MOST ? `, ${MOST - open.count} to unlock` : ""}</small>
+      <small title={open.own ? "As it is in the game" : "You don't have this gem yet: this is what it comes with at its level"}>{Math.min(own.length, open.count)} of {open.count} open used{own.length > open.count ? `, ${own.length - open.count} planned for a locked one` : open.count < MOST ? `, ${MOST - open.count} to unlock` : ""}</small>
       {#if g.isMainSkill}<span class="tag">Main skill</span>{:else if !bench.isSpirit(g)}<button class="btn sm ghost" title="Measure damage on this skill" disabled={build.busy > 0} onclick={() => hub.edit(`Main skill: ${nameOf(x)}`, () => engine.setMainSkill(g.index))}>Make main</button>{/if}
-      <MoreMenu label="More" align="end" items={[{ label: g.enabled ? "Switch off" : "Switch on", onclick: () => void hub.edit(g.enabled ? "Switched a skill off" : "Switched a skill on", () => engine.setSocketGroup(g.index, { enabled: !g.enabled })) }]} />
+      <MoreMenu label="More" align="end" items={[{ label: "Move up", disabled: listOf(g)[0] === nameOf(x), onclick: () => shift(g, -1) }, { label: "Move down", disabled: listOf(g).at(-1) === nameOf(x), onclick: () => shift(g, 1) }, { label: g.enabled ? "Switch off" : "Switch on", onclick: () => void hub.edit(g.enabled ? "Switched a skill off" : "Switched a skill on", () => engine.setSocketGroup(g.index, { enabled: !g.enabled })) }]} />
     </div>
   </div>
 {/snippet}
@@ -231,10 +244,15 @@
   .hole.dim {
     opacity: 0.5;
   }
+  .above {
+    box-shadow: 0 -3px 0 var(--focus);
+  }
+  .below {
+    box-shadow: 0 3px 0 var(--focus);
+  }
   .locked .hole:not(.full) {
-    border: 1.5px solid var(--line-1);
-    color: var(--fg-3);
-    opacity: 0.6;
+    border-color: var(--warn);
+    color: var(--warn);
   }
   .locked .hole.full {
     border-color: var(--warn);
@@ -282,8 +300,8 @@
     display: -webkit-box;
     max-width: 100%;
     overflow: hidden;
-    color: var(--fg-2);
-    font-size: 11px;
+    color: var(--fg-1);
+    font-size: 12px;
     line-height: 1.2;
     text-align: center;
     overflow-wrap: anywhere;
@@ -292,10 +310,10 @@
     line-clamp: 2;
   }
   .locked .name {
-    color: var(--fg-3);
+    color: var(--fg-2);
   }
   .worth {
-    font-size: 11px;
+    font-size: 12px;
   }
   .foot {
     display: flex;

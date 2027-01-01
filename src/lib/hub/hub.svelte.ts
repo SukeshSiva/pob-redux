@@ -13,18 +13,20 @@ import { stripPobText } from "$lib/pobtext";
 import { PAIR, type ShareHeat } from "$lib/tree/scene";
 import type { TreeModel } from "$lib/tree/model";
 import { ascendancyAt, nodeLevels, pointsAt, stepped, STEPS, type StepMode } from "./steps";
-import { blendSkills, countNodes, heatAt, heatShare, nodeShare, type Snapshot } from "./levels";
+import { blendSkills, countNodes, heatAt, heatShare, led, nodeShare, type Snapshot } from "./levels";
 import { find, fromCommunity, type Found } from "./links";
 import { candidates, curate, GUIDES, type Candidate } from "./curate";
 import { pairShare } from "./diff";
 import { journal } from "./journal.svelte";
+import { arranged, dropped } from "./order";
+import { aiName, aiOf, aiUnder, behind, nextAi } from "./versions";
 import { readShared } from "./share";
 import { setups, world } from "./world.svelte";
 import type { Character, Gain, HubState, Plan, Reference } from "./types";
 
 const KEY = "pob-redux:hub";
 const FRESH = 2 * 60_000;
-export const ENHANCED = " (AI enhanced)";
+
 
 export const same = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.replaceAll("\\", "/").toLowerCase() === b.replaceAll("\\", "/").toLowerCase();
 /** An error in the user's words: the engine's own come with a Lua prefix and a stack trace. */
@@ -101,6 +103,16 @@ class Hub {
   /** Marks on the tree over the overlay: the passives of the open build, and the ones the app would take next. */
   markMine = $state(false);
   markNext = $state(false);
+  /** Your own passives on the tree: as the game draws them, or left out so only the bare tree shows. */
+  hideMine = $state(false);
+  /** The tree as the game ships it, for a look without builds, marks or your own passives. Not kept: the next start shows everything again. */
+  bare = $state(false);
+  /** The rows of builds on the watchlist bar are folded away. */
+  folded = $state(false);
+  setFolded(on: boolean) {
+    this.folded = on;
+    this.keep();
+  }
   model = $state.raw<TreeModel | null>(null);
 
   facts = $state.raw<Record<string, GemFact>>({});
@@ -134,6 +146,8 @@ class Hub {
       if (saved.steps in STEPS) this.steps = saved.steps;
       this.markMine = saved.markMine === true;
       this.markNext = saved.markNext === true;
+      this.hideMine = saved.hideMine === true;
+      this.folded = saved.folded === true;
       this.atMine = saved.atMine === true;
       if (typeof saved.level === "number") this.level = this.stone(saved.level);
       if (saved.look === "counts" || saved.look === "pair") this.look = saved.look;
@@ -144,7 +158,7 @@ class Hub {
   }
 
   private keep() {
-    localStorage.setItem(KEY, JSON.stringify({ watch: this.watch, mine: this.mine, live: this.live, advanced: this.advanced, level: this.level, atMine: this.atMine, steps: this.steps, markMine: this.markMine, markNext: this.markNext, look: this.look, pair: this.pair, stars: this.stars, suggested: this.suggested }));
+    localStorage.setItem(KEY, JSON.stringify({ watch: this.watch, mine: this.mine, live: this.live, advanced: this.advanced, level: this.level, atMine: this.atMine, steps: this.steps, markMine: this.markMine, markNext: this.markNext, hideMine: this.hideMine, folded: this.folded, look: this.look, pair: this.pair, stars: this.stars, suggested: this.suggested }));
   }
   setWatch(on: boolean) {
     this.watch = on;
@@ -187,15 +201,29 @@ class Hub {
     if (this.level !== null && !this.atMine) this.level = this.stone(this.level);
     this.keep();
   }
-  setMark(which: "mine" | "next", on: boolean) {
-    if (which === "mine") this.markMine = on;
-    else this.markNext = on;
+  setNext(on: boolean) {
+    this.markNext = on;
+    this.keep();
+  }
+  /** How your own tree shows: as it is, in white over faded builds, or not at all. */
+  readonly myTree = $derived(this.hideMine ? "hide" : this.markMine ? "mark" : "show");
+  setMyTree(how: "show" | "mark" | "hide") {
+    this.hideMine = how === "hide";
+    this.markMine = how === "mark";
     this.keep();
   }
   private step(r: Reference, level = this.level): Snapshot {
     const tree = this.model?.version === r.treeVersion ? this.model : null;
-    return stepped(r, level, { nodes: tree?.nodes ?? null, gemLevel: (name) => this.facts[name]?.level });
+    const snap = stepped(r, level, { nodes: tree?.nodes ?? null, gemLevel: (name) => this.facts[name]?.level });
+    return { ...snap, skills: led(snap.skills, this.isSupport) };
   }
+  private isSupport = (name: string) => ["support", "lineage"].includes(this.facts[name]?.kind ?? "");
+  /** One name for every level of a support, so Rage II and Rage III count as the same choice. */
+  kin = (name: string) => {
+    const own = this.facts[name]?.ladder ?? [];
+    const plain = own.filter((v) => !v.lineage);
+    return plain.some((v) => v.name === name) ? plain[0]!.name : name;
+  };
   /** The level of the open build, followed as it changes. */
   atMine = $state(false);
   followMine(level: number) {
@@ -226,7 +254,7 @@ class Hub {
   readonly on = $derived<Reference[]>([...this.refs.filter((r) => r.on), ...this.worldOn.flatMap((w) => w.builds.slice(0, 1))]);
   readonly character = $derived<Character | null>(this.state?.character ?? null);
   /** Every ticked build and every guide of the ticked world lists, to see what they all wear. */
-  readonly gearOf = $derived<Reference[]>([...this.refs.filter((r) => r.on), ...this.worldOn.flatMap((w) => w.builds)]);
+  readonly gearOf = $derived<Reference[]>([...this.refs.filter((r) => r.on).map((r) => (this.stars ? r : { ...r, rank: 1 })), ...this.worldOn.flatMap((w) => w.builds)]);
   /** Each ticked build at the chosen level. A guide counts once, however many versions it lists. */
   readonly shown = $derived<{ id: number; label: string; ref: Reference; snap: Snapshot; rank: number }[]>([
     ...this.refs.filter((r) => r.on).map((r) => ({ id: r.id, label: r.label, ref: r, snap: this.step(r), rank: this.stars ? r.rank : 1 })),
@@ -236,18 +264,41 @@ class Hub {
   ]);
   /** What the ticked builds do at a level, whichever level the tabs show. */
   atLevel(level: number) {
-    const builds = this.watch ? this.gearOf.map((r) => ({ id: r.id, ref: r, snap: this.step(r, level), rank: r.id > 0 && this.stars ? r.rank : 1 })) : [];
+    const builds = this.watch ? this.gearOf.map((r) => ({ id: r.id, ref: r, snap: this.step(r, level), rank: r.rank })) : [];
     const onTree = builds.filter((b) => b.ref.treeVersion === build.tree?.treeVersion && b.snap.nodes.length);
     return {
       builds,
       weight: builds.reduce((n, b) => n + b.rank, 0),
-      skills: blendSkills(builds.map((b) => ({ id: b.id, skills: b.snap.skills, rank: b.rank }))),
+      skills: blendSkills(builds.map((b) => ({ id: b.id, skills: b.snap.skills, rank: b.rank })), this.kin),
       shares: nodeShare(onTree.map((b) => ({ nodes: b.snap.nodes, rank: b.rank }))),
     };
   }
   /** Every gem in the open build, by name. */
   readonly myGems = $derived(new Set((build.skills?.socketGroups ?? []).flatMap((g) => g.gems.map((x) => x.nameSpec ?? x.name ?? ""))));
-  readonly skills = $derived(blendSkills(this.shown.map((s) => ({ id: s.id, skills: s.snap.skills, rank: s.rank }))));
+  readonly skills = $derived(blendSkills(this.shown.map((s) => ({ id: s.id, skills: s.snap.skills, rank: s.rank })), this.kin));
+  /** The shown builds that use a support, whichever skill it sits in. */
+  private readonly supportUse = $derived.by(() => {
+    const out = new Map<string, Set<number>>();
+    for (const s of this.shown) for (const k of s.snap.skills) for (const l of k.links) out.set(this.kin(l), (out.get(this.kin(l)) ?? new Set()).add(s.id));
+    return out;
+  });
+  usersOf = (support: string): ReadonlySet<number> => this.supportUse.get(this.kin(support)) ?? new Set();
+  /** Who can speak for a support in a skill: the builds that run that skill, or every one of them while fewer than two do. */
+  voters(skill: string) {
+    const runs = this.skills.find((s) => s.name === skill);
+    const own = (runs?.by.length ?? 0) > 1;
+    const of = this.watch ? this.shown.filter((s) => !own || runs!.by.includes(s.id)) : [];
+    const links = new Map((own ? runs!.links : []).map((l) => [this.kin(l.name), new Set(l.by)]));
+    const none: ReadonlySet<number> = new Set();
+    const users = (support: string): ReadonlySet<number> => (own ? (links.get(this.kin(support)) ?? none) : this.usersOf(support));
+    return { of, own, who: own ? `builds that run ${skill}` : "builds you watch", users };
+  }
+  /** Ids of the supports those builds use, at any of their levels; undefined with nothing to go by. */
+  trusted(skill: string) {
+    const { of, users } = this.voters(skill);
+    const ids = Object.entries(this.facts).filter(([name, f]) => f.kind === "support" && users(name).size).map(([, f]) => f.gemId);
+    return of.length && ids.length ? ids : undefined;
+  }
   /** Node ids mean something else on another patch's tree. */
   readonly onTree = $derived(this.shown.filter((s) => s.ref.treeVersion === build.tree?.treeVersion && s.snap.nodes.length));
   readonly nodeCounts = $derived(countNodes(this.onTree.map((s) => s.snap)));
@@ -260,6 +311,11 @@ class Hub {
   /** A gem's part of the shown builds, by stars, and its colour. */
   readonly weight = $derived(this.shown.reduce((n, s) => n + s.rank, 0));
   heatOf = (weight: number) => heatAt(weight / Math.max(1, this.weight), this.shown.map((s) => s.rank));
+  /** The same among only the builds in `of`, for what they put in one skill. */
+  heatIn = (weight: number, of: number[]) => {
+    const ranks = this.shown.filter((s) => of.includes(s.id)).map((s) => s.rank);
+    return heatAt(weight / Math.max(1, ranks.reduce((a, b) => a + b, 0)), ranks);
+  };
   private readonly floor = $derived(this.minShare > 0 ? heatAt(this.minShare, this.onTree.map((s) => s.rank)) - 1e-6 : 0);
   /** What can stand in the side by side view: the open build, and every ticked one with passives on this tree. */
   readonly pairs = $derived([{ id: 0, label: "My build", nodes: build.tree?.allocatedNodes ?? [] }, ...this.onTree.map((s) => ({ id: s.id, label: s.label, nodes: s.snap.nodes }))]);
@@ -270,17 +326,17 @@ class Hub {
     const b = this.pair[1] !== a && ids.includes(this.pair[1]) ? this.pair[1] : (ids.find((id) => id !== a) ?? a);
     return [a, b];
   });
-  private readonly paired = $derived(this.watch && this.look === "pair" && this.pairs.length > 1);
+  private readonly paired = $derived(this.watch && !this.bare && this.look === "pair" && this.pairs.length > 1);
   private readonly pairHeat = $derived.by<ShareHeat | null>(() => {
     if (!this.paired) return null;
     const [a, b] = this.pairOf.map((id) => this.pairs.find((p) => p.id === id)!);
     return { share: pairShare(a!, b!), ramp: PAIR };
   });
-  readonly heat = $derived<ShareHeat | null>(this.pairHeat ? this.pairHeat : this.shares && this.look === "heat" ? { share: this.minShare > 0 ? new Map([...this.shares].filter(([, t]) => t >= this.floor)) : this.shares } : null);
+  readonly heat = $derived<ShareHeat | null>(this.pairHeat ? this.pairHeat : this.shares && !this.bare && this.look === "heat" ? { share: this.minShare > 0 ? new Map([...this.shares].filter(([, t]) => t >= this.floor)) : this.shares } : null);
   /** How many of the shown builds take each passive, for the counts view. */
-  readonly counts = $derived(this.shares && this.look === "counts" ? { total: this.onTree.length, taken: new Map([...this.nodeCounts].filter(([id]) => this.nodeShares.get(id)! >= this.minShare - 1e-6)) } : null);
+  readonly counts = $derived(this.shares && !this.bare && this.look === "counts" ? { total: this.onTree.length, taken: new Map([...this.nodeCounts].filter(([id]) => this.nodeShares.get(id)! >= this.minShare - 1e-6)) } : null);
   /** One ticked build shows as itself: what it takes and you do not, and the other way round. */
-  readonly single = $derived(this.watch && !this.paired && this.onTree.length === 1 ? new Set(this.onTree[0]!.snap.nodes) : null);
+  readonly single = $derived(this.watch && !this.bare && !this.paired && this.onTree.length === 1 ? new Set(this.onTree[0]!.snap.nodes) : null);
 
   /** PoB calls a class without an ascendancy "None". */
   readonly ascendancy = $derived([build.info?.ascendClassName, this.character?.ascendancy].find((a) => a && a !== "None") ?? null);
@@ -302,15 +358,30 @@ class Hub {
     return at && this.projects.includes(at) ? at : null;
   });
   versions = (project: string | null) => this.myPlans.filter((p) => p.project === project);
-  readonly myPlans = $derived(this.plans.filter((p) => (p.owner === null || p.owner === this.owner) && !p.name.endsWith(ENHANCED)));
+  readonly myPlans = $derived(this.plans.filter((p) => (p.owner === null || p.owner === this.owner) && !(aiOf(p.name) && behind(p, this.plans))));
   readonly file = $derived(build.info?.file ?? null);
   readonly inGame = $derived(!!this.owner && same(this.file, `${this.builds}/My character/${this.owner}.xml`));
   readonly plan = $derived(this.plans.find((p) => same(p.path, this.file)) ?? null);
-  readonly enhanced = $derived(this.plan?.name.endsWith(ENHANCED) ?? false);
-  /** The hand-made plan behind the open one, and its enhanced copy. */
-  readonly base = $derived(this.plan && this.enhanced ? (this.plans.find((p) => p.owner === this.plan!.owner && p.project === this.plan!.project && p.name + ENHANCED === this.plan!.name) ?? null) : this.plan);
-  private twinOf = (b: Plan) => this.plans.find((p) => p.owner === b.owner && p.project === b.project && p.name === b.name + ENHANCED) ?? null;
-  readonly twin = $derived(this.base ? this.twinOf(this.base) : null);
+  readonly enhanced = $derived(!!this.plan && !!aiOf(this.plan.name) && !!behind(this.plan, this.plans));
+  /** Your own version behind the open one, and the AI versions made from it. */
+  readonly base = $derived(this.plan && this.enhanced ? behind(this.plan, this.plans) : this.plan);
+  aisOf = (b: Plan) => aiUnder(b, this.plans);
+  readonly ais = $derived(this.base ? this.aisOf(this.base) : []);
+  nextAiName = (b: Plan) => aiName(b.name, nextAi(b, this.plans));
+  /** What a plan is called where its own version is named beside it. */
+  titleOf = (p: Plan) => (aiOf(p.name) && behind(p, this.plans) ? `AI version ${aiOf(p.name)!.n}` : p.name);
+  /** The same with the version it belongs to. */
+  fullName = (p: Plan) => {
+    const own = aiOf(p.name) && behind(p, this.plans);
+    return own ? `${own.name}, AI version ${aiOf(p.name)!.n}` : p.name;
+  };
+  /** Files a build of its own under another as an AI version. */
+  async putUnder(p: Plan, base: Plan) {
+    await this.work("Moving", async () => {
+      await this.moved(p, await this.call<{ path: string }>("rename_plan", { path: p.path, name: this.nextAiName(base) }));
+      await this.reloadPlans();
+    });
+  }
 
   call<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
     return invoke<T>("plugin_call", { plugin: "build-blend", command, args: { builds: this.builds, ...args } });
@@ -319,7 +390,8 @@ class Hub {
   private take(next: HubState) {
     const owner = this.owner;
     const was = this.state?.character;
-    this.state = next;
+    // A reading that set off before the last click knows nothing of it, so what was clicked here always stands.
+    this.state = { ...next, refs: next.refs.map((r) => ({ ...r, ...this.ticked.get(r.id) })) };
     if (next.character && (next.character.name !== was?.name || next.character.syncedAt !== was.syncedAt)) void this.readHistory();
     if (owner !== null && owner !== this.owner) {
       this.projects = [];
@@ -433,6 +505,8 @@ class Hub {
     if (this.opened === g) return;
     this.opened = g;
     this.ready = false;
+    this.ticked.clear();
+    this.unsaved.clear();
     this.state = null;
     this.top = null;
     this.topFor = undefined;
@@ -489,6 +563,7 @@ class Hub {
     const nodes = new Set(build.tree?.allocatedNodes ?? []);
     const gems = JSON.stringify((build.skills?.socketGroups ?? []).map((g) => [g.enabled, g.gems.map((x) => [x.nameSpec, x.level, x.quality, x.enabled])]));
     const gear = JSON.stringify((items?.slots ?? []).map((s) => s.itemId));
+    this.weighSkills(`${build.info.generation}:${gems}:${gear}`);
     const before = this.last;
     const what = this.label;
     this.label = null;
@@ -546,18 +621,21 @@ class Hub {
     if (!nodes) return [];
     return nodeLevels(ids, nodes, new Set(this.character?.nodes ?? []), build.info?.level ?? 100);
   }
-  private async writeGame(target: string) {
+  private async writeGame(target: string, force = false) {
     const plan = this.plan!;
-    const r = await build.run(() => engine.exportGameBuild({ mode: "current", levels: true, guide: this.guide(), name: plan.project ? `${plan.project} - ${plan.name}` : plan.name, author: localStorage.getItem(AUTHOR_KEY) || undefined }), { sync: false, user: false });
+    const r = await build.run(() => engine.exportGameBuild({ mode: "current", levels: true, guide: this.guide(), name: [plan.project, this.fullName(plan)].filter(Boolean).join(" - "), author: localStorage.getItem(AUTHOR_KEY) || undefined }), { sync: false, user: false });
     if (!r?.files[0]) throw new Error(build.error ?? "the build could not be written");
-    if (r.files[0].json === this.sent) return;
+    if (!force && r.files[0].json === this.sent) return;
     await writeTextFile(target, r.files[0].json);
     this.sent = r.files[0].json;
+    this.sentAt = Date.now();
   }
   private sent = "";
+  /** When the game's copy was last written since the app started. */
+  sentAt = $state<number | null>(null);
   /** Puts the open build in the character's one file in the game, in place of the build that was there. */
   sendToGame() {
-    return this.work("Sending to the game", async () => {
+    return this.work("Syncing to the game", async () => {
       const [plan, owner] = [this.plan, this.owner];
       if (!plan || !owner) throw new Error("make a build from your character first.");
       let target = this.game?.target;
@@ -568,11 +646,11 @@ class Hub {
         for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${owner} (${n}).build`;
         target = `${dir}/${name}`;
       }
-      await this.writeGame(target);
+      await this.writeGame(target, true);
       // Before, each plan had a file of its own that only followed a save.
       planner.setLink(plan.path, null);
       this.setGame(target, plan.path);
-      build.say(`${plan.name} is in the game's Build Planner as ${target.replace(/^.*[\\/]/, "")}. Every change you make goes there too.`);
+      build.say(`${this.fullName(plan)} is in the game's Build Planner as ${target.replace(/^.*[\\/]/, "")}. Every change you make goes there too.`);
     });
   }
   private gameTimer: ReturnType<typeof setTimeout> | undefined;
@@ -593,18 +671,45 @@ class Hub {
       .filter((g) => g.enabled && !g.mercenary && g.duplicateOf === undefined && g.gems.some((x) => !x.support && x.enabled && this.facts[x.nameSpec ?? ""]?.kind !== "spirit"))
       .map((g) => ({ index: g.index, main: g.isMainSkill, name: g.gems.find((x) => !x.support)?.nameSpec ?? g.displayLabel ?? `Skill ${g.index}` })),
   );
+  /** What each skill deals when damage is measured on it, by group. Filled a moment after gems change. */
+  power = $state.raw<Record<number, number>>({});
+  private powerFor = "";
+  private powerTimer: ReturnType<typeof setTimeout> | undefined;
+  private weighSkills(key: string) {
+    if (key === this.powerFor) return;
+    this.powerFor = key;
+    clearTimeout(this.powerTimer);
+    this.powerTimer = setTimeout(async () => {
+      const r = await engine.skillDamage().catch(() => null);
+      if (key !== this.powerFor) return;
+      if (r) this.power = Object.fromEntries(r.damage.map((d) => [d.index, d.damage]));
+      else this.powerFor = "";
+    }, 700);
+  }
+  /** The skill the numbers are about, and the one that hits hardest. */
+  readonly measured = $derived.by(() => {
+    const own = this.attacks.map((a) => ({ ...a, damage: this.power[a.index] ?? 0 }));
+    const main = own.find((a) => a.main) ?? null;
+    const top = own.reduce<(typeof own)[number] | null>((x, a) => (a.damage > (x?.damage ?? 0) ? a : x), null);
+    // Two skills close to each other is a choice; one several times the other is a leftover.
+    return { main, top, wrong: !!top && !!main && top.index !== main.index && top.damage > main.damage * 2 };
+  });
+  /** Your own order of skills and spirit gems, kept per character and the same wherever they are listed. */
+  private orders = $state.raw<Record<string, string[]>>(JSON.parse(localStorage.getItem(`${KEY}-order`) ?? "{}"));
+  readonly order = $derived(this.orders[this.owner ?? ""] ?? []);
+  inOrder = <T>(list: T[], name: (x: T) => string) => arranged(list, name, this.order);
+  reorder(shown: string[], name: string, onto: string) {
+    this.orders = { ...this.orders, [this.owner ?? ""]: dropped(shown, this.order, name, onto) };
+    localStorage.setItem(`${KEY}-order`, JSON.stringify(this.orders));
+  }
+
   setMain = (index: number) => this.edit(`Damage measured on ${this.attacks.find((a) => a.index === index)?.name ?? "another skill"}`, () => engine.setMainSkill(index));
   /** Tries every skill as the main one and keeps the one that hits hardest. */
   strongest() {
     return this.edit("Damage measured on your strongest skill", async () => {
-      let best = { index: this.attacks.find((a) => a.main)?.index ?? this.attacks[0]!.index, dps: -1 };
-      for (const a of this.attacks) {
-        await engine.setMainSkill(a.index);
-        const { stats } = await engine.getOverviewStats(["CombinedDPS", "Minion.CombinedDPS"]);
-        const dps = Math.max(Number(stats.CombinedDPS ?? 0), Number(stats["Minion.CombinedDPS"] ?? 0));
-        if (dps > best.dps) best = { index: a.index, dps };
-      }
-      return engine.setMainSkill(best.index);
+      const { damage } = await engine.skillDamage();
+      const best = damage.filter((d) => this.attacks.some((a) => a.index === d.index)).sort((a, b) => b.damage - a.damage)[0];
+      return best?.damage ? engine.setMainSkill(best.index) : engine.getSkills();
     });
   }
 
@@ -688,29 +793,54 @@ class Hub {
   }
 
   rename = (r: Reference, label: string) => (label.trim() && label.trim() !== r.label ? this.work("Renaming", async () => this.take(await this.call<HubState>("rename", { id: r.id, label: label.trim() }))) : undefined);
-  remove = (r: Reference) => this.work("Removing", async () => this.take(await this.call<HubState>("remove", { id: r.id })));
+  remove = (r: Reference) =>
+    this.work("Removing", async () => {
+      const next = await this.call<HubState>("remove", { id: r.id });
+      // Its number can go to the next build that is added.
+      this.ticked.delete(r.id);
+      this.unsaved.delete(r.id);
+      this.take(next);
+    });
 
-  /** Ticks answer at once; the native side follows. */
-  private ticks(change: (r: Reference) => boolean, command: string, args: Record<string, unknown>) {
-    if (!this.state) return;
-    this.state = { ...this.state, refs: this.state.refs.map((r) => ({ ...r, on: change(r) })) };
-    void this.call(command, args).catch((e: unknown) => (this.problems = [message(e)]));
+  /** Ticks and stars as clicked since the app started, and the ones still to be saved. */
+  private ticked = new Map<number, { on: boolean; rank: number }>();
+  private unsaved = new Set<number>();
+  private saving = false;
+  /** Shown at once and saved behind it: the whole state of each build, so nothing is ever flipped twice. */
+  private mark(ids: number[], change: { on?: boolean; rank?: number }) {
+    if (!this.state || !ids.length) return;
+    for (const r of this.state.refs) {
+      if (!ids.includes(r.id)) continue;
+      this.ticked.set(r.id, { on: r.on, rank: r.rank, ...change });
+      this.unsaved.add(r.id);
+    }
+    this.state = { ...this.state, refs: this.state.refs.map((r) => ({ ...r, ...this.ticked.get(r.id) })) };
+    void this.saveTicks();
   }
-  rate(id: number, rank: number) {
-    if (!this.state) return;
-    this.state = { ...this.state, refs: this.state.refs.map((r) => (r.id === id ? { ...r, rank } : r)) };
-    void this.call("rank", { id, rank }).catch((e: unknown) => (this.problems = [message(e)]));
+  private async saveTicks() {
+    if (this.saving) return;
+    this.saving = true;
+    try {
+      while (this.unsaved.size) {
+        const list = [...this.unsaved].map((id) => ({ id, ...this.ticked.get(id) }));
+        this.unsaved.clear();
+        await this.call("ticks", { list });
+      }
+    } catch (e) {
+      this.problems = [`Your ticks could not be saved: ${message(e)}`];
+    } finally {
+      this.saving = false;
+    }
   }
-  toggle = (id: number) => this.ticks((r) => (r.id === id ? !r.on : r.on), "toggle", { id });
-  only = (id: number) => this.ticks((r) => r.id === id, "only", { id });
+  rate = (id: number, rank: number) => this.mark([id], { rank });
+  toggle = (id: number) => this.mark([id], { on: !this.refs.find((r) => r.id === id)?.on });
   /** Ticks or clears some of the list, leaving the rest as it is. */
-  all(on: boolean, which: Reference[]) {
-    const ids = new Set(which.filter((r) => r.on !== on).map((r) => r.id));
-    if (!this.state || !ids.size) return;
-    this.state = { ...this.state, refs: this.state.refs.map((r) => (ids.has(r.id) ? { ...r, on } : r)) };
-    void (async () => {
-      for (const id of ids) await this.call("toggle", { id });
-    })().catch((e: unknown) => (this.problems = [message(e)]));
+  all = (on: boolean, which: Reference[]) => this.mark(which.filter((r) => r.on !== on).map((r) => r.id), { on });
+  /** Everything there is to tick, and how much of it is. */
+  readonly tally = $derived({ on: this.refs.filter((r) => r.on).length + world.styles.filter((s) => world.isOn(s.key)).length, of: this.refs.length + world.styles.length });
+  everything(on: boolean) {
+    this.all(on, this.refs);
+    void this.allWorld(on);
   }
 
   // --- world lists
@@ -835,9 +965,9 @@ class Hub {
   async renamePlan(p: Plan, name: string) {
     if (!name.trim() || name.trim() === p.name) return;
     await this.work("Renaming", async () => {
-      const twin = this.twinOf(p);
+      const ais = this.aisOf(p);
       await this.moved(p, await this.call<{ path: string }>("rename_plan", { path: p.path, name: name.trim() }));
-      if (twin) await this.moved(twin, await this.call<{ path: string }>("rename_plan", { path: twin.path, name: name.trim() + ENHANCED }));
+      for (const x of ais) await this.moved(x, await this.call<{ path: string }>("rename_plan", { path: x.path, name: aiName(name.trim(), aiOf(x.name)!.n) }));
       await this.reloadPlans();
     });
   }
@@ -892,19 +1022,18 @@ class Hub {
   movePlan(p: Plan, project: string | null) {
     if (p.project === project) return Promise.resolve(undefined);
     return this.work("Moving", async () => {
-      const twin = this.twinOf(p);
+      const ais = this.aisOf(p);
       const name = this.versions(project).some((x) => x.name.toLowerCase() === p.name.toLowerCase()) ? this.nextName(p.name, project) : p.name;
-      for (const x of twin ? [p, twin] : [p]) await this.moved(x, await this.call<{ path: string }>("move_plan", { owner: this.owner, path: x.path, project, name: x === p ? name : name + ENHANCED }));
+      for (const x of [p, ...ais]) await this.moved(x, await this.call<{ path: string }>("move_plan", { owner: this.owner, path: x.path, project, name: x === p ? name : aiName(name, aiOf(x.name)!.n) }));
       await this.reloadPlans();
     });
   }
   async removePlan(p: Plan) {
-    if (same(p.path, this.file)) return;
-    if (!(await confirm.ask({ title: `Remove ${p.name}?`, message: "Its file moves to My plans\\Removed, so you can still get it back.", ok: "Remove" }))) return;
+    const ais = this.aisOf(p);
+    if ([p, ...ais].some((x) => same(x.path, this.file))) return;
+    if (!(await confirm.ask({ title: `Remove ${this.fullName(p)}?`, message: `${ais.length ? `It and its ${ais.length === 1 ? "AI version" : `${ais.length} AI versions`} move` : "Its file moves"} to My plans\\Removed, so you can still get ${ais.length ? "them" : "it"} back.`, ok: "Remove" }))) return;
     await this.work("Removing", async () => {
-      const twin = this.twinOf(p);
-      await this.call("remove_plan", { path: p.path });
-      if (twin) await this.call("remove_plan", { path: twin.path });
+      for (const x of [p, ...ais]) await this.call("remove_plan", { path: x.path });
       await this.reloadPlans();
     });
   }

@@ -2,6 +2,7 @@
 import "$lib/state/locale.svelte";
 import "$lib/plugin-loader";
 import "./app.css";
+import "$lib/hub/look.css";
 import { mount } from "svelte";
 import { invoke } from "@tauri-apps/api/core";
 import App from "./App.svelte";

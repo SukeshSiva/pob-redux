@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "$lib/components/Icon.svelte";
   import { build } from "$lib/state/build.svelte";
   import { goTo } from "$lib/state/tabs.svelte";
   import { PAIR, WEATHER, weather } from "$lib/tree/scene";
@@ -12,39 +13,59 @@
   const full = $derived(!!hub.advanced[view]);
   const others = $derived(hub.shown.length - hub.onTree.length);
   const scale = `linear-gradient(90deg, ${WEATHER.map((c) => `rgb(${c.join(",")})`).join(", ")})`;
-  /** Only this build: the world lists step aside too. */
-  function solo(id: number) {
-    world.set([]);
-    hub.only(id);
-  }
   const colour = (t: number) => `rgb(${weather(t, PAIR)})`;
   const my = $derived(build.info?.level ?? 1);
+  const MINE = [
+    { how: "show", name: "Show", about: "Your passives as the game draws them" },
+    { how: "mark", name: "Highlight", about: "Your passives in white on top, with the other builds faded back" },
+    { how: "hide", name: "Hide", about: "Leaves your own passives out, so only the builds you ticked show" },
+  ] as const;
 </script>
 
-{#snippet own(list: Reference[], name: string, pick: boolean)}
-  <div class={["group", { pick }]}>
-    <button class="who" title={`Click to ${list.every((r) => r.on) ? "clear" : "tick"} all of these`} onclick={() => hub.all(!list.every((r) => r.on), list)}>{name}</button>
-    {#each list as r (r.id)}
-      <button class={["chip", { on: r.on }]} aria-pressed={r.on} title="Click to show or hide. Double-click to show only this one." onclick={() => hub.toggle(r.id)} ondblclick={() => solo(r.id)}>{r.label}</button>
-    {/each}
+{#snippet own(list: Reference[], name: string, kind: string)}
+  <span class={["who", kind]}>{name}</span>
+  <div class={["chips", kind]}>
+    {#each list as r (r.id)}<button class={["chip", { on: r.on }]} aria-pressed={r.on} title={r.label} onclick={() => hub.toggle(r.id)}>{#if r.on}<Icon name="check" size={11} />{/if}<span>{r.label}</span></button>{/each}
   </div>
 {/snippet}
 
 <div class="watchbar">
-  <label class="onoff"><input type="checkbox" checked={hub.watch} onchange={(e) => hub.setWatch(e.currentTarget.checked)} /> <b>Watchlist</b></label>
-  {#if hub.watch}
-    {#if hub.yours.length}{@render own(hub.yours, "Yours", false)}{:else}<button class="btn sm" onclick={() => goTo("watch")}>Add your own builds</button>{/if}
-    {#if world.styles.length}
-      <div class="group app">
-        <button class="who" title="Click to tick or clear every world list" onclick={() => hub.allWorld(!world.styles.every((s) => world.isOn(s.key)))}>From the app</button>
-        {#each world.styles as s (s.key)}
-          <button class={["chip", { on: world.isOn(s.key) }]} aria-pressed={world.isOn(s.key)} title={`What ${s.guides.length} public ${s.guides.length === 1 ? "guide does" : "guides do"} on average: ${s.guides.map((g) => g.author).join(", ")}`} onclick={() => hub.toggleWorld(s.key)}>{s.name}{world.busy === s.key ? "..." : ""}</button>
-        {/each}
-      </div>
+  <div class="head">
+    <label class="lvl"><input type="checkbox" checked={hub.watch} onchange={(e) => hub.setWatch(e.currentTarget.checked)} /> <b>Watchlist</b></label>
+    {#if hub.watch && hub.tally.of}
+      <span class="dim num">{hub.tally.on} of {hub.tally.of} ticked</span>
+      <button class="btn sm ghost" disabled={hub.tally.on === hub.tally.of} onclick={() => hub.everything(true)}>Tick all</button>
+      <button class="btn sm ghost" disabled={!hub.tally.on} onclick={() => hub.everything(false)}>Clear all</button>
+      <button class="btn sm ghost" aria-expanded={!hub.folded} onclick={() => hub.setFolded(!hub.folded)}>{hub.folded ? "Show the builds" : "Fold the builds"}</button>
     {/if}
-    {#if hub.picked.length}{@render own(hub.picked, hub.pickTitle, true)}{/if}
-    {#if hub.shown.length}
-      <div class="tools">
+    <span class="end">
+      <button class="btn sm ghost" onclick={() => hub.setAdvanced(view, !full)}>{full ? "Simple view" : HAS_SIMPLE[view]}</button>
+      {#if !hub.mine}<button class="btn sm primary" onclick={() => hub.setMine(true)}>Open my build</button>{/if}
+    </span>
+  </div>
+  {#if hub.watch && !hub.folded}
+    <div class="groups">
+      {#if hub.yours.length}{@render own(hub.yours, "Yours", "")}{:else}<span class="who">Yours</span><div><button class="btn sm" onclick={() => goTo("watch")}>Add your own builds</button></div>{/if}
+      {#if world.styles.length}
+        <span class="who app">From the app</span>
+        <div class="chips app">
+          {#each world.styles as s (s.key)}<button class={["chip", { on: world.isOn(s.key) }]} aria-pressed={world.isOn(s.key)} title={`What ${s.guides.length} public ${s.guides.length === 1 ? "guide does" : "guides do"} on average: ${s.guides.map((g) => g.author).join(", ")}`} onclick={() => hub.toggleWorld(s.key)}>{#if world.isOn(s.key)}<Icon name="check" size={11} />{/if}<span>{s.name}{world.busy === s.key ? "..." : ""}</span></button>{/each}
+        </div>
+      {/if}
+      {#if hub.picked.length}{@render own(hub.picked, "Top picks", "pick")}{/if}
+    </div>
+  {/if}
+  {#if view === "tree" || (hub.watch && hub.shown.length)}
+    <div class="tools">
+      {#if view === "tree"}
+        <button class={["stone", { on: hub.bare }]} aria-pressed={hub.bare} title="The skill tree as the game ships it: no builds, no marks and not your own passives. Press again to bring everything back." onclick={() => (hub.bare = !hub.bare)}>Empty tree</button>
+      {/if}
+      {#if view === "tree" && !hub.bare}
+        <span class="lvl">My tree
+          <span class="seg" role="group" aria-label="How your own passives show">{#each MINE as x (x.how)}<button class={{ on: hub.myTree === x.how }} aria-pressed={hub.myTree === x.how} title={x.about} onclick={() => hub.setMyTree(x.how)}>{x.name}</button>{/each}</span>
+        </span>
+      {/if}
+      {#if hub.watch && hub.shown.length && !(view === "tree" && hub.bare)}
         {#if view === "tree"}
           <div class="seg" role="group" aria-label="How the tree shows the watchlist">
             <button class={{ on: hub.look === "heat" }} title="Lines and passives coloured by how many builds take them, with yours ringed" onclick={() => hub.setLook("heat")}>Heatmap</button>
@@ -78,35 +99,41 @@
           {/if}
         {/if}
         {#if hub.refs.some((r) => r.on && r.rank > 1)}
-          <label class="lvl" title="On: a build with 5 stars counts five times. Off: every build counts once, and your stars stay as they are."><input type="checkbox" checked={hub.stars} onchange={(e) => hub.setStars(e.currentTarget.checked)} /> My stars count</label>
+          <label class="lvl" title="On: a build with 3 stars counts like 3 builds. That decides the colours, the order of every list, the 'Taken by at least' slider and a little of what is suggested. The counts themselves, such as 3 of 4, always count each build once. Off: all builds weigh the same."><input type="checkbox" checked={hub.stars} onchange={(e) => hub.setStars(e.currentTarget.checked)} /> My stars count</label>
         {/if}
         {#if view === "tree"}
-          <label class="lvl" title="Draws your own passives in white on top, with the other builds faded back"><input type="checkbox" checked={hub.markMine} onchange={(e) => hub.setMark("mine", e.currentTarget.checked)} /> <span class="mine">Where I am</span></label>
-          <label class="lvl" title="Draws the passives worth taking next in blue: the ones in the list on the right, tested on your build"><input type="checkbox" checked={hub.markNext} onchange={(e) => hub.setMark("next", e.currentTarget.checked)} /> <span class="next">AI suggested</span></label>
+          <label class="lvl" title="Draws the passives worth taking next in blue: the ones in the list on the right, tested on your build"><input type="checkbox" checked={hub.markNext} onchange={(e) => hub.setNext(e.currentTarget.checked)} /> <span class="next">AI suggested</span></label>
         {/if}
-        {#if view === "tree" && hub.heat && !hub.heat.ramp && !hub.markMine}<span class="legend"><i class="me"></i> yours</span>
-        {:else if view === "tree" && hub.single}<span class="legend"><i class="g"></i> only they take it <i class="r"></i> only you take it</span>{/if}
+        {#if view === "tree" && hub.heat && !hub.heat.ramp && hub.myTree === "show"}<span class="legend"><i class="me"></i> yours</span>
+        {:else if view === "tree" && hub.single}<span class="legend"><i class="g"></i> {hub.hideMine ? "they take it" : "only they take it"}{#if !hub.hideMine}<i class="r"></i> only you take it{/if}</span>{/if}
         {#if view === "tree" && others}<span class="dim">{others} not shown: older tree or no passives</span>{/if}
-      </div>
-    {/if}
+      {/if}
+    </div>
   {/if}
-  <button class="btn sm ghost full" onclick={() => hub.setAdvanced(view, !full)}>{full ? "Simple view" : HAS_SIMPLE[view]}</button>
-  {#if !hub.mine}<button class="btn sm primary" onclick={() => hub.setMine(true)}>Open my build</button>{/if}
 </div>
 
 <style>
   .watchbar {
     flex: none;
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 12px;
+    flex-direction: column;
+    gap: 8px;
     padding: 8px 12px;
     border-bottom: 1px solid var(--line-1);
     background: var(--bg-1);
     font-size: var(--fs-sm);
   }
-  .onoff,
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+  }
+  .end {
+    display: inline-flex;
+    gap: 6px;
+    margin-left: auto;
+  }
   .lvl,
   .legend {
     display: inline-flex;
@@ -114,34 +141,41 @@
     gap: 6px;
     white-space: nowrap;
   }
-  .group {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    padding-left: 8px;
-    border-left: 3px solid var(--focus);
-    --own: var(--focus);
-  }
-  .group.app {
-    border-color: var(--from-app);
-    --own: var(--from-app);
-  }
-  .group.pick {
-    border-color: var(--from-picks);
-    --own: var(--from-picks);
+  /* Names in one column and chips in the next, so every row starts at the same place. */
+  .groups {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: start;
+    gap: 6px 12px;
   }
   .who {
-    padding: 0 4px 0 0;
-    border: 0;
-    background: transparent;
-    color: var(--own);
-    font: inherit;
+    padding-left: 8px;
+    border-left: 3px solid var(--focus);
+    color: var(--focus);
     font-weight: 600;
-    cursor: var(--cursor-pointer, pointer);
+    line-height: 24px;
+  }
+  .who.app {
+    border-color: var(--from-app);
+    color: var(--from-app);
+  }
+  .who.pick {
+    border-color: var(--from-picks);
+    color: var(--from-picks);
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    --own: var(--focus);
+  }
+  .chips.app {
+    --own: var(--from-app);
+  }
+  .chips.pick {
+    --own: var(--from-picks);
   }
   .tools {
-    flex: 1 1 100%;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -173,10 +207,6 @@
     color: var(--fg-0);
     font-weight: 600;
   }
-  .mine {
-    color: #fff;
-    font-weight: 600;
-  }
   .next {
     color: #4aa8ff;
     font-weight: 600;
@@ -200,17 +230,26 @@
     color: var(--fg-0);
   }
   .chip {
-    max-width: 230px;
-    padding: 2px 10px;
-    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 260px;
+    height: 24px;
+    padding: 0 10px;
     border: 1px solid var(--line-2);
     border-radius: 12px;
     background: transparent;
-    color: var(--fg-3);
+    color: var(--fg-2);
     font: inherit;
+    cursor: var(--cursor-pointer, pointer);
+  }
+  .chip span {
+    overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    cursor: var(--cursor-pointer, pointer);
+  }
+  .chip:hover {
+    color: var(--fg-0);
   }
   .chip.on {
     border-color: var(--own);
@@ -260,14 +299,5 @@
   }
   .r {
     background: var(--bad);
-  }
-  /* Beside your own builds, so it never takes a line of its own. */
-  .full {
-    order: 1;
-    margin-left: auto;
-  }
-  .group.app,
-  .tools {
-    order: 2;
   }
 </style>

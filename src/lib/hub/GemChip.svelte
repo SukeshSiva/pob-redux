@@ -14,7 +14,7 @@
     size?: "sm" | "md";
     dim?: boolean;
     have?: boolean;
-    share?: { n: number; of: number };
+    share?: { n: number; of: number; heat?: number; title?: string };
     children?: Snippet;
   };
   let { name, hover, group, size = "sm", dim = false, have = false, share, children }: Props = $props();
@@ -34,7 +34,7 @@
   {#if gemArt.urls[name]}<img src={gemArt.urls[name]} alt="" />{:else}<i></i>{/if}
   <span class="n">{gameLocale.gem(name)}</span>
   {#if short}<span class={["lv", { locked }]}>{short}</span>{/if}
-  {#if share}<span class="note"><Share n={share.n} of={share.of} /></span>{/if}
+  {#if share}<span class="note"><Share n={share.n} of={share.of} heat={share.heat} title={share.title} /></span>{/if}
   {@render children?.()}
 </span>
 

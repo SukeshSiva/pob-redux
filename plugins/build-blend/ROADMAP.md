@@ -151,13 +151,41 @@ Found by reading every request again on 1 January 2027.
 - [x] What was borrowed from whom, in this file
 - [x] A guide for contributors, in [README.md](README.md)
 
-## 5. Only play can prove
+## 5. Clearer and lighter (1.3.0)
+
+Asked for on 1 January 2027.
+
+- [x] One big Sync button on every tab: the version that is open goes into the game
+- [x] A short paragraph of why on every suggestion: passives, supports, spirit gems, gear, goals, must-haves
+- [x] Suggestions are about the skill that hits hardest, not the one the game lists first. A support only goes in when builds
+  that run that skill use it, and a gem more of them trust is not given up for a bigger number. What was tried and left out is
+  listed, with the reason
+- [x] "3 of 4" counts the builds that run that skill, all levels of a support together. No more "1 of 1"
+- [x] What the stars do, in words, next to them; the "My stars count" switch is only there when some build has more than one
+- [x] Ticks stay as you set them while the list is read again
+- [x] The watchlist bar in tidy rows, with all, none and fold
+- [x] The tree without anything on it, and your own tree shown, highlighted or hidden
+- [x] Plan gems for sockets that are still locked
+- [x] "Taken by at least" works on Every gem too, together with any sort
+- [x] Your own order of skills and spirit gems: drag one between others. Both panels and Overview follow it
+- [x] Back from behind More, made simple: what you fight, campaign bonuses, notes
+- [x] Damage is only compared when both sides measure the same skill
+- [x] Bigger, lighter text
+- [x] AI versions sit under the version they were made from: project, version, AI version 1, 2, 3. Each saved version has its own.
+  An older "Better at level 50" build can be put under any version from its menu
+- [x] The AI screen shows four steps as they run, before and after in bars, and a card with the reason for each change
+- [x] Our own look on every screen, dark and light: `look.css` on top of PoB Redux's
+- [x] Lua collects sooner, so the same work settles at about 570 MB where it took 735
+- [x] Lighter on the PC: unused memory goes back after a moment of calm
+
+## 6. Only play can prove
 
 Built and tested outside the game. These need a look while playing:
 
 - Whether the game picks up a changed build file while it runs, or only when the Build Planner is opened again
 - The small window over the game. The game has to run windowed or borderless for it to be seen
 - The loot filter in the game after Save to game
+- How much memory the page lets go of while the game is in front. It is told to; the effect is not measured yet
 
 ## Not planned
 

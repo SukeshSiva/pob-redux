@@ -60,6 +60,16 @@ pub struct EngineHandle {
 /// The queue must stay empty this long before background work runs, so it never sits between the calls of one burst.
 const IDLE_AFTER: Duration = Duration::from_millis(200);
 
+/// Calm for this long after work, the thread gives back the memory that work left behind.
+const TIDY_AFTER: Duration = Duration::from_secs(12);
+
+static GIVE_BACK: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+
+/// What hands freed memory back to the system. An allocator keeps each thread's freed pages for that thread, so engines call it on their own.
+pub fn on_tidy(give_back: fn()) {
+    let _ = GIVE_BACK.set(give_back);
+}
+
 impl EngineHandle {
     /// Spawns the engine thread and starts booting PoB immediately.
     pub fn spawn(cfg: EngineConfig) -> Self {
@@ -153,10 +163,18 @@ impl EngineHandle {
 enum Next {
     Job(Job),
     Idle,
+    Tidy,
     Closed,
 }
 
-fn next(rx: &Receiver<Job>, work_left: bool, quiet: bool) -> Next {
+fn next(rx: &Receiver<Job>, work_left: bool, quiet: bool, untidy: bool) -> Next {
+    if !work_left && untidy {
+        return match rx.recv_timeout(TIDY_AFTER) {
+            Ok(job) => Next::Job(job),
+            Err(RecvTimeoutError::Timeout) => Next::Tidy,
+            Err(RecvTimeoutError::Disconnected) => Next::Closed,
+        };
+    }
     if !work_left {
         return rx.recv().map_or(Next::Closed, Next::Job);
     }
@@ -211,9 +229,20 @@ fn run(cfg: EngineConfig, rx: Receiver<Job>, status: Arc<(Mutex<EngineStatus>, C
     let mut work_left = idle_work && held;
     let mut quiet = false;
     let mut spent = Duration::ZERO;
+    let mut untidy = true;
     loop {
-        let job = match next(&rx, work_left, quiet) {
+        let job = match next(&rx, work_left, quiet, untidy) {
             Next::Job(job) => job,
+            Next::Tidy => {
+                untidy = false;
+                if let Some(give_back) = GIVE_BACK.get() {
+                    let t0 = Instant::now();
+                    let _ = engine.call("gc", &Value::Null);
+                    give_back();
+                    log::info!("pob-engine gave back unused memory in {} ms", t0.elapsed().as_millis());
+                }
+                continue;
+            }
             Next::Idle => {
                 quiet = true;
                 let t0 = Instant::now();
@@ -227,6 +256,7 @@ fn run(cfg: EngineConfig, rx: Receiver<Job>, status: Arc<(Mutex<EngineStatus>, C
             Next::Closed => break,
         };
         quiet = false;
+        untidy = true;
         match job {
             Job::Call { method, params, reply } => {
                 let t0 = Instant::now();

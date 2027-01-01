@@ -17,7 +17,7 @@ mod worker;
 
 pub use engine::{Engine, EngineConfig};
 pub use pool::{EnginePool, PoolStatus};
-pub use worker::{EngineHandle, EngineState, EngineStatus};
+pub use worker::{on_tidy, EngineHandle, EngineState, EngineStatus};
 
 use thiserror::Error;
 

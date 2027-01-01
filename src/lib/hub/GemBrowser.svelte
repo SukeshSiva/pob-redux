@@ -5,8 +5,10 @@
   import { bench, inside, lead, nameOf, type Kind } from "./bench.svelte";
   import GemChip from "./GemChip.svelte";
   import { hub } from "./hub.svelte";
-  import type { Pick } from "./levels";
+  import Why from "./Why.svelte";
+  import { browseWhy } from "./why";
   import Share from "./Share.svelte";
+  import { heatAt } from "./levels";
   import { gemArt } from "./tip.svelte";
 
   const PAGE = 90;
@@ -20,6 +22,12 @@
   let ready = $state(true);
   let chosen = $state<Sort | "">("");
   let most = $state(PAGE);
+  // A socket still to be unlocked is planned with gems still to come.
+  $effect(() => {
+    if (!bench.ahead) return;
+    bench.ahead = false;
+    ready = false;
+  });
 
   void bench.load();
   const my = $derived(build.info?.level ?? 1);
@@ -43,7 +51,21 @@
     return () => clearTimeout(t);
   });
 
-  const uses = $derived(new Map<string, Pick>((supports ? (hub.skills.find((s) => target && s.name === nameOf(lead(target)))?.links ?? []) : hub.skills).map((x) => [x.name, x])));
+  const skill = $derived(target ? nameOf(lead(target)) : "");
+  /** Who a count is out of: for a support, the builds that run this skill, or all of them when fewer than two do. */
+  const votes = $derived(hub.voters(skill));
+  const of = $derived(supports ? votes.of : hub.watch ? hub.shown : []);
+  const whole = $derived(of.reduce((n, s) => n + s.rank, 0));
+  const running = $derived(new Map(hub.skills.map((s) => [s.name, s.by])));
+  const uses = $derived(
+    new Map(
+      bench.rows.flatMap((r) => {
+        const by = new Set(supports ? votes.users(r.name) : (running.get(r.name) ?? []));
+        const own = of.filter((s) => by.has(s.id));
+        return own.length ? [[r.name, { by: own, weight: own.reduce((n, s) => n + s.rank, 0) }] as const] : [];
+      }),
+    ),
+  );
   const have = $derived(supports ? new Set(target ? inside(target).map(nameOf) : []) : hub.myGems);
   const ofKind = (r: GemSearchRow) => {
     const k = hub.facts[r.name]?.kind;
@@ -67,11 +89,14 @@
     };
     return pool
       .filter((r) => (!ready || levelOf(r.name) <= my) && (!colour || r.color === colour) && (!tag || r.gemType === tag || (r.tags ?? "").split(", ").includes(tag)))
+      // The "Taken by at least" slider above counts here too, whatever the list is sorted by.
+      .filter((r) => !hub.minShare || !whole || (uses.get(r.name)?.weight ?? 0) / whole >= hub.minShare - 1e-6)
       .filter((r) => words.every((w) => `${r.name} ${r.gemType} ${r.tags}`.toLowerCase().includes(w)))
       .sort((a, b) => by[sort](a, b) || (uses.get(b.name)?.weight ?? 0) - (uses.get(a.name)?.weight ?? 0) || a.name.localeCompare(b.name));
   });
   const shown = $derived(found.slice(0, most));
   $effect.pre(() => gemArt.want(shown.map((r) => r.name)));
+  const why = $derived(supports && !measuring && sort === "damage" ? browseWhy(skill, found.slice(0, 40).filter((r) => !have.has(r.name)).map((r) => ({ name: r.name, gain: (pct(r.name) ?? 0) / 100, by: uses.get(r.name)?.by.length ?? 0 })), of.length, votes.who) : "");
   const pick = (name: string) => (supports ? target && bench.put(name, target.index) : bench.add(name));
 </script>
 
@@ -96,7 +121,8 @@
   </select></label>
   <label><input type="checkbox" bind:checked={ready} /> Only what level {my} can use</label>
 </div>
-<p class="dim">{found.length} {found.length === 1 ? "gem" : "gems"}{supports && target ? ` that work with ${nameOf(lead(target))}` : ""}. Drag one onto your build, or press Add.{supports && measuring ? " Measuring the damage of each." : ""}</p>
+<p class="dim">{found.length} {found.length === 1 ? "gem" : "gems"}{supports && target ? ` that work with ${nameOf(lead(target))}` : ""}. Drag one onto your build, or press Add.{supports && measuring ? " Measuring the damage of each." : ""}{#if of.length > 1}{" "}Counts are out of the {of.length} {supports && votes.own ? votes.who : supports ? "ticked builds, on any skill" : "ticked builds"}.{#if hub.minShare}{" "}Showing what at least {Math.round(hub.minShare * 100)}% of them take.{/if}{/if}</p>
+<Why text={why} ask="Why this order?" open />
 
 <div class="tiles">
   {#each shown as r (r.gemId)}
@@ -108,11 +134,11 @@
       <div class="end">
         {#if levelOf(r.name) > my}<span class="warn">Level {levelOf(r.name)}</span>{/if}
         {#if p !== null && Math.abs(p) >= 0.05}<b class={["num", p > 0 ? "up" : "down"]} title="Change to your damage">{p > 0 ? "+" : ""}{formatNumber(p, { maximumFractionDigits: 1 })}%</b>{/if}
-        {#if use}<Share n={use.by.length} of={hub.shown.length} heat={hub.heatOf(use.weight)} title={hub.names(hub.shown.filter((s) => use.by.includes(s.id)))} />{/if}
+        {#if use}<Share n={use.by.length} of={of.length} heat={heatAt(use.weight / whole, of.map((s) => s.rank))} title={hub.names(use.by)} />{/if}
         {#if !have.has(r.name)}<button class="btn sm" disabled={build.busy > 0} aria-label={`Add ${r.name}`} onclick={() => pick(r.name)}>Add</button>{/if}
       </div>
     </div>
-  {:else}<p class="dim">{bench.rows.length ? (ready ? "Nothing at your level. Untick the box to see later gems." : "No gem matches.") : "Reading the gems"}</p>{/each}
+  {:else}<p class="dim">{bench.rows.length ? hub.minShare && whole ? "No gem here is taken by that many builds. Pull the slider above down a bit." : (ready ? "Nothing at your level. Untick the box to see later gems." : "No gem matches.") : "Reading the gems"}</p>{/each}
 </div>
 {#if found.length > most}<button class="btn" onclick={() => (most += PAGE)}>Show more</button>{/if}
 

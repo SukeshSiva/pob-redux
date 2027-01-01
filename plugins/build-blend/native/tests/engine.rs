@@ -115,12 +115,15 @@ fn a_reference_is_read_and_the_compare_tab_keeps_its_builds() {
     assert_eq!(call(&host, "compare_list", json!({})), list);
 
     let id = state["refs"][0]["id"].clone();
-    assert_eq!(command(&host, "toggle", json!({ "id": id }))["blend"]["builds"], 0);
-    assert_eq!(command(&host, "state", Value::Null)["refs"][0]["rank"], 1);
-    assert_eq!(command(&host, "rank", json!({ "id": id, "rank": 5 }))["refs"][0]["rank"], 5);
-    assert!(PLUGIN.command(&host, "rank", json!({ "id": id, "rank": 6 })).is_err());
-    assert_eq!(command(&host, "toggle_all", json!({ "on": true }))["blend"]["builds"], 1);
-    assert_eq!(command(&host, "toggle_all", json!({ "on": false }))["blend"]["builds"], 0);
+    let tick = |on: bool, rank: u64| PLUGIN.command(&host, "ticks", json!({ "list": [{ "id": id, "on": on, "rank": rank }, { "id": 999, "on": true, "rank": 1 }] }));
+    assert_eq!(state["refs"][0]["rank"], 1);
+    for _ in 0..2 {
+        // Sent twice it is still off: a repeat must never flip it back.
+        assert_eq!(tick(false, 5).unwrap()["blend"]["builds"], 0);
+    }
+    assert_eq!(command(&host, "state", Value::Null)["refs"][0]["rank"], 5);
+    assert!(tick(true, 6).is_err());
+    assert_eq!(tick(true, 5).unwrap()["blend"]["builds"], 1);
     assert_eq!(command(&host, "remove", json!({ "id": id }))["refs"], json!([]));
     let _ = std::fs::remove_dir_all(&host.dir);
 }
@@ -220,6 +223,38 @@ fn a_sync_leaves_the_open_plan_as_it_was_and_plans_are_never_replaced() {
 }
 
 #[test]
+fn the_strongest_skill_is_found_without_touching_the_build() {
+    let Some(host) = boot("strongest") else { return };
+    call(&host, "new_build", json!({ "name": "Mine" }));
+    let add = |name: &str| {
+        let group = call(&host, "add_socket_group", json!({}))["groupIndex"].clone();
+        call(&host, "add_gem", json!({ "groupIndex": group, "nameSpec": name }));
+        group
+    };
+    let all = [add("Lightning Arrow"), add("Fireball")];
+    call(&host, "set_main_skill", json!({ "index": all[0] }));
+    let before = call(&host, "get_skills", json!({}));
+    let found = call(&host, "skill_damage", json!({}));
+    assert_eq!(call(&host, "get_skills", json!({})), before);
+    let damage = || call(&host, "power_stat_values", json!({ "stats": ["CombinedDPS"] }))["values"]["CombinedDPS"].as_f64().unwrap();
+    let mut best = (Value::Null, 0.0);
+    for group in &all {
+        call(&host, "set_main_skill", json!({ "index": group }));
+        let real = damage();
+        let said = found["damage"].as_array().unwrap().iter().find(|d| &d["index"] == group).unwrap()["damage"].as_f64().unwrap();
+        assert!((said - real).abs() <= real * 0.001, "{group}: said {said}, is {real}");
+        if real > best.1 {
+            best = (group.clone(), real);
+        }
+    }
+    assert_eq!(found["best"], best.0);
+    call(&host, "set_main_skill", json!({ "index": all[0] }));
+    call(&host, "skill_damage", json!({ "pick": true }));
+    assert_eq!(damage(), best.1);
+    let _ = std::fs::remove_dir_all(&host.dir);
+}
+
+#[test]
 fn a_support_is_measured_on_the_skill_it_goes_into() {
     let Some(host) = boot("support") else { return };
     call(&host, "new_build", json!({ "name": "Mine" }));
@@ -262,7 +297,7 @@ fn the_watchlist_folder_and_the_list_follow_each_other() {
     let state = command(&host, "add", json!({ "code": code, "label": "Guide: maps", "source": "link", "builds": builds }));
     assert!(dir.join("Guide- maps.xml").is_file());
     let id = state["refs"][0]["id"].clone();
-    command(&host, "rank", json!({ "id": id, "rank": 4 }));
+    command(&host, "ticks", json!({ "list": [{ "id": id, "on": true, "rank": 4 }] }));
 
     std::fs::rename(dir.join("Guide- maps.xml"), dir.join("Bleed.xml")).unwrap();
     let state = scan();

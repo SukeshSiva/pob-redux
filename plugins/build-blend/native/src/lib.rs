@@ -264,33 +264,16 @@ impl Plugin for BuildBlend {
             "stat_gain" => stat_gain(host, &args),
             "history" => own::history(host),
             "latest_data" => latest_data(host),
-            "toggle" => {
-                let id = id_of(&args)?;
+            // The whole state of each build named, never a flip: what the interface shows is what is kept, whatever else ran meanwhile.
+            "ticks" => {
                 let mut refs = load(host)?;
-                let found = refs.iter_mut().find(|r| r.id == id).ok_or("that build is no longer in the blend")?;
-                found.on = !found.on;
-                save(host, &refs)?;
-                state(host)
-            }
-            "rank" => {
-                let id = id_of(&args)?;
-                let rank = args.get("rank").and_then(Value::as_u64).filter(|r| (1..=5).contains(r)).ok_or("rank must be 1 to 5")?;
-                let mut refs = load(host)?;
-                refs.iter_mut().find(|r| r.id == id).ok_or("that build is no longer in the blend")?.rank = rank as u8;
-                save(host, &refs)?;
-                state(host)
-            }
-            "only" => {
-                let id = id_of(&args)?;
-                let mut refs = load(host)?;
-                refs.iter_mut().for_each(|r| r.on = r.id == id);
-                save(host, &refs)?;
-                state(host)
-            }
-            "toggle_all" => {
-                let on = args.get("on").and_then(Value::as_bool).ok_or("on is required")?;
-                let mut refs = load(host)?;
-                refs.iter_mut().for_each(|r| r.on = on);
+                for t in args.get("list").and_then(Value::as_array).ok_or("list is required")? {
+                    let rank = t["rank"].as_u64().filter(|r| (1..=5).contains(r)).ok_or("rank must be 1 to 5")?;
+                    let on = t["on"].as_bool().ok_or("on is required")?;
+                    if let Some(r) = refs.iter_mut().find(|r| Some(r.id) == t["id"].as_u64()) {
+                        (r.on, r.rank) = (on, rank as u8);
+                    }
+                }
                 save(host, &refs)?;
                 state(host)
             }

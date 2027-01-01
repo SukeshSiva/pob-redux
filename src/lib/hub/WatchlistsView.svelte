@@ -62,7 +62,7 @@
           <small>{r.ascendancy ?? r.className}, level {r.level}, {from(r)}, read {formatDate(r.modified)}{#if r.stages.length > 1}, {r.stages.length} parts{/if}{#if build.tree && r.treeVersion !== build.tree.treeVersion}, <span class="warn">older tree</span>{/if}</small>
         </div>
         <span class="skillcell">{#if r.mainSkill}<GemChip name={r.mainSkill} />{/if}</span>
-        <span class="stars" role="group" aria-label={`Rating of ${r.label}`}>{#each [1, 2, 3, 4, 5] as n (n)}<button class={{ lit: r.rank >= n }} title={`Counts ${n === 1 ? "once" : `${n} times`} on the heatmap`} aria-label={`Rate ${n}`} aria-pressed={r.rank === n} onclick={() => hub.rate(r.id, n)}><Icon name="star-fill" size={13} /></button>{/each}</span>
+        <span class="stars" role="group" aria-label={`Rating of ${r.label}`}>{#each [1, 2, 3, 4, 5] as n (n)}<button class={{ lit: r.rank >= n }} title={n === 1 ? "Counts as one build" : `Counts like ${n} builds`} aria-label={`Rate ${n}`} aria-pressed={r.rank === n} onclick={() => hub.rate(r.id, n)}><Icon name="star-fill" size={13} /></button>{/each}</span>
         <span class="nums num" title={r.mainSkill ? `Damage of ${r.mainSkill} by Path of Building, with the settings the author saved. Authors assume different bosses and buffs, so read it as a rough size.` : undefined}><span>{amount(r, "CombinedDPS")} <small>damage</small></span><span>{amount(r, "TotalEHP")} <small>toughness</small></span></span>
         <span class="acts">
           <button class="btn sm ghost icon" title={linked(r) ? "Get the author's latest version" : "Added from a file or code, so there is nothing to refresh"} aria-label={`Refresh ${r.label}`} disabled={!!hub.busy || !linked(r)} onclick={() => hub.refresh([r])}><Icon name="arrows-clockwise" size={13} /></button>
@@ -76,10 +76,11 @@
       </article>
 {/snippet}
 
-<div class="page">
+<div class="page hubpage">
   <section class="own">
     <h2>Yours</h2>
     <p class="dim">Builds you added yourself. Whatever is ticked here or below shows up on the Tree, Skills and Items tabs.</p>
+    {#if hub.refs.length > 1}<p class="dim"><b>What the stars do:</b> a build with 3 stars counts like 3 builds. That decides the colours on the tree, the order of skills, supports and gear, what the "Taken by at least" slider keeps, and it nudges the passives suggested next. Counts such as "3 of 4" always count each build once. "My stars count" above the tree switches it off without losing your stars.</p>{/if}
     <form onsubmit={(e) => { e.preventDefault(); void add(); }}>
       <input class="input" bind:value={link} disabled={!!hub.busy} placeholder="Paste a Mobalytics, Maxroll, pobb.in, poe.ninja PoB or shared watchlist link, or a build code" />
       <button class="btn primary" disabled={!!hub.busy}>{link.trim() ? "Add" : "Paste and add"}</button>

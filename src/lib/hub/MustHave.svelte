@@ -11,6 +11,7 @@
   import Moves from "./Moves.svelte";
   import { tip } from "./tip.svelte";
   import { worth } from "./worth.svelte";
+  import { mustWhy } from "./why";
 
   /** Only the part for the level the build is at, and the endgame. */
   let { now = false }: { now?: boolean } = $props();
@@ -40,6 +41,7 @@
     const t = setTimeout(() => worth.want(list.map((m) => ({ name: m.name, slot: slotOf(m), text: () => m.text! }))), 200);
     return () => clearTimeout(t);
   });
+  let asked = $state("");
   let finding = $state("");
   async function find(m: MustHave) {
     finding = m.name;
@@ -73,8 +75,10 @@
           {#if !now && !got && worth.by[m.name]}<Moves list={worth.by[m.name]!.moves} most={2} none="" />{/if}
           {#if p.of}<Share n={m.by.length} of={p.of} title={hub.names(builds.filter((b) => m.by.includes(b.id)).map((b) => ({ label: b.label, ref: b })))} />{/if}
           <button class={["btn sm ghost icon star", { on: bench.isGoal(m) }]} aria-pressed={bench.isGoal(m)} title={bench.isGoal(m) ? "Take it off my endgame items" : "Keep it with my endgame items"} aria-label={`Keep ${m.name} with my endgame items`} onclick={() => bench.setGoal(m)}><Icon name="star-fill" size={12} /></button>
+          <button class="because" aria-expanded={asked === `${p.name}/${m.name}`} onclick={() => (asked = asked === `${p.name}/${m.name}` ? "" : `${p.name}/${m.name}`)}>Why?</button>
           <span class="do">{#if !got && m.base}<button class="btn sm ghost" disabled={!!finding} title="Opens a search for it on the official trade site" onclick={() => find(m)}>{finding === m.name ? "Opening" : "Trade"}</button>{/if}
           {#if !now && !got && m.text && m.slot !== "Jewel"}<button class="btn sm ghost" disabled={build.busy > 0} title="Puts a copy in your plan. Undo takes it off again." onclick={() => hub.edit(`Tried on ${m.name}`, () => engine.equipItemRaw(m.text!))}>Try on</button>{/if}</span>
+          {#if asked === `${p.name}/${m.name}`}<p class="reason">{mustWhy({ name: m.name, by: m.by.length, of: p.of, moves: got ? null : (worth.by[m.name]?.moves ?? null) })}{got ? " You already have it." : ""}</p>{/if}
         </li>
       {:else}<li class="dim">Press the star on any item to keep it here while you work towards it.</li>{/each}
     </ul>
@@ -116,7 +120,24 @@
     padding: 0;
     list-style: none;
   }
+  .because {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--fg-2);
+    font: inherit;
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+    cursor: var(--cursor-pointer, pointer);
+  }
+  .reason {
+    flex: 1 1 100%;
+    padding: 0 0 6px 24px;
+    color: var(--fg-1);
+    line-height: 1.5;
+  }
   li {
+    flex-wrap: wrap;
     display: flex;
     align-items: center;
     gap: 8px;

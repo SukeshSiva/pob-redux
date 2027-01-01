@@ -2,10 +2,10 @@ import { engine } from "$lib/engine.svelte";
 import { build } from "$lib/state/build.svelte";
 import { gear } from "./gear.svelte";
 import { GOALS, nearby, shownAs } from "./goals";
-import { hub, message } from "./hub.svelte";
+import { hub, message, type Move } from "./hub.svelte";
 
 type Goal = { stat: string; want: number };
-export type Closer = { text: string; adds: number; cost: string; node?: { id: number; path: number[] }; item?: { text: string; slot: string; name: string } };
+export type Closer = { text: string; adds: number; cost: string; points: number | null; moves?: Move[]; node?: { id: number; path: number[] }; item?: { text: string; slot: string; name: string } };
 const KEY = "pob-redux:hub-aims";
 const FIRST: Goal[] = GOALS.slice(0, 3).map((g) => ({ stat: g.stat, want: g.start }));
 
@@ -100,7 +100,7 @@ class Goals {
           // A longer way through a passive already listed is the same advice twice.
           if (b.path.some((id) => used.has(id))) continue;
           b.path.forEach((id) => used.add(id));
-          found.push({ text: nodes.get(b.id)!.name, adds: b.adds, cost: `${b.path.length} ${b.path.length === 1 ? "point" : "points"}`, node: { id: b.id, path: b.path } });
+          found.push({ text: nodes.get(b.id)!.name, adds: b.adds, cost: `${b.path.length} ${b.path.length === 1 ? "point" : "points"}`, points: b.path.length, node: { id: b.id, path: b.path } });
           if (found.length === 4) break;
         }
       }
@@ -117,7 +117,7 @@ class Goals {
         })
         .sort((a, b) => b.adds - a.adds)
         .slice(0, 3);
-      this.closers = [...found, ...items.map(({ r, v, adds }) => ({ text: v.item.name, adds, cost: `${r.label}, worn by ${v.ref.label}`, item: { text: v.item.text!, slot: r.slot, name: v.item.name } }))];
+      this.closers = [...found, ...items.map(({ r, v, adds }) => ({ text: v.item.name, adds, cost: `${r.label}, worn by ${v.ref.label}`, points: null, moves: v.moves, item: { text: v.item.text!, slot: r.slot, name: v.item.name } }))];
     } catch (e) {
       if (seq === this.seq) hub.problems = [message(e)];
     } finally {

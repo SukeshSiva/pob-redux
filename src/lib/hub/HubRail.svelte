@@ -10,6 +10,8 @@
   import { ui } from "$lib/state/ui.svelte";
   import { loadTree } from "$lib/tree/load";
   import { hub, message, same } from "./hub.svelte";
+  import SyncButton from "./SyncButton.svelte";
+  import { enhance } from "./enhance.svelte";
   import type { Plan } from "./types";
 
   let picking = $state(false);
@@ -21,7 +23,7 @@
   let draft = $state("");
   let clock = $state(Date.now());
   $effect(() => {
-    const t = setInterval(() => (clock = Date.now()), 30_000);
+    const t = setInterval(() => !document.hidden && (clock = Date.now()), 60_000);
     return () => clearInterval(t);
   });
 
@@ -99,15 +101,24 @@
 </script>
 
 {#snippet version(p: Plan)}
-  {const on = $derived(same(p.path, hub.base?.path))}
+  {const on = $derived(same(p.path, hub.file))}
+  {const ais = $derived(hub.aisOf(p))}
   <div class="row">
     {#if renaming === p}
       <input class="input" bind:value={draft} {@attach focus} onblur={() => { const p = renaming; renaming = null; if (p) void hub.renamePlan(p, draft); }} onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") renaming = null; }} />
     {:else}
-      <button class={["build", { on }]} disabled={!!hub.busy} onpointerdown={(e) => drag(e, p)} onclick={() => open(p.path)}><b>{p.name}</b>{#if hub.planned === p}<small class="ok">In the game</small>{/if}{#if on && build.info?.unsaved}<small>Not saved yet</small>{/if}</button>
-      <MoreMenu align="end" label={`Options for ${p.name}`} items={[{ label: "Rename", onclick: () => { draft = p.name; renaming = p; } }, ...[null, ...hub.projects].filter((x) => x !== p.project).map((x) => ({ label: x ? `Move to ${x}` : "Take out of the project", onclick: () => void hub.movePlan(p, x) })), { label: "Remove", danger: true, disabled: on, onclick: () => void hub.removePlan(p) }]} />
+      <button class={["build", { on, near: !on && same(p.path, hub.base?.path) }]} disabled={!!hub.busy} onpointerdown={(e) => drag(e, p)} onclick={() => open(p.path)}><b>{p.name}</b>{#if hub.planned === p}<small class="ok">In the game</small>{/if}{#if on && !hub.enhanced && build.info?.unsaved}<small>Not saved yet</small>{/if}</button>
+      <MoreMenu align="end" label={`Options for ${p.name}`} items={[{ label: "Rename", onclick: () => { draft = p.name; renaming = p; } }, ...[null, ...hub.projects].filter((x) => x !== p.project).map((x) => ({ label: x ? `Move to ${x}` : "Take out of the project", onclick: () => void hub.movePlan(p, x) })), ...(/^Better at level \d/.test(p.name) && !ais.length ? hub.versions(p.project).filter((x) => x !== p).map((x) => ({ label: `Put under ${x.name} as an AI version`, onclick: () => void hub.putUnder(p, x) })) : []), { label: "Remove", danger: true, disabled: same(p.path, hub.base?.path), onclick: () => void hub.removePlan(p) }]} />
     {/if}
   </div>
+  {#each ais as a (a.path)}
+    {const open = $derived(same(a.path, hub.file))}
+    {const gained = $derived(enhance.reportOf(a)?.total ?? [])}
+    <div class="row ai">
+      <button class={["build", { on: open }]} disabled={!!hub.busy || !!enhance.step} title={`Made by the app from ${p.name}`} onclick={() => enhance.show(a)}><b><Icon name="star" size={11} /> {hub.titleOf(a)}</b>{#if hub.planned === a}<small class="ok">In the game</small>{/if}{#if gained.length}<small>{gained.slice(0, 2).map((m) => `${m.text} ${m.label.toLowerCase()}`).join(", ")}</small>{/if}{#if open && build.info?.unsaved}<small>Not saved yet</small>{/if}</button>
+      <MoreMenu align="end" label={`Options for ${hub.fullName(a)}`} items={[{ label: "Remove", danger: true, disabled: open, onclick: () => void hub.removePlan(a) }]} />
+    </div>
+  {/each}
 {/snippet}
 
 {#snippet form()}
@@ -169,6 +180,8 @@
       <button class="sync" title="Update from the game" aria-label="Update from the game" disabled={!!hub.busy || !account} onclick={() => hub.sync(c.name)}><Icon name="arrows-clockwise" size={14} /></button>
     {/if}
   </section>
+
+  <SyncButton />
 
   <section class="plans">
     {#each hub.projects as project (project)}
@@ -349,6 +362,28 @@
     border-color: var(--focus);
     background: var(--bg-3);
     color: var(--fg-0);
+  }
+  .build.near {
+    border-color: var(--line-2);
+  }
+  /* AI versions hang under the version they came from. */
+  .row.ai {
+    position: relative;
+    padding-left: 20px;
+  }
+  .row.ai::before {
+    content: "";
+    position: absolute;
+    top: -4px;
+    bottom: 50%;
+    left: 9px;
+    width: 8px;
+    border: solid var(--line-2);
+    border-width: 0 0 1px 1px;
+    border-bottom-left-radius: 6px;
+  }
+  .row.ai + .row.ai::before {
+    top: calc(-50% - 4px);
   }
   .project {
     display: flex;

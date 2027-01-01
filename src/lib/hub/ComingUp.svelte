@@ -15,7 +15,7 @@
     {#each gems as g (g.name)}
       <li>
         <GemChip name={g.name} share={{ n: g.by.length, of: ahead.builds.length }} />
-        <small>{g.for ? `for ${g.for}, ` : ""}at level {g.level}{g.uncut ? `. Keep an ${g.uncut}` : ""}</small>
+        <small>Opens at level {g.level}{g.uncut ? `: keep an ${g.uncut} for it` : ""}. {g.by.length === 1 ? "One build has" : `${g.by.length} builds have`} it {g.for ? `in ${g.for}` : "running"} by then, and you don't.</small>
       </li>
     {/each}
   </ul>

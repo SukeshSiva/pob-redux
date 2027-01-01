@@ -5,6 +5,8 @@
   import { hub } from "./hub.svelte";
   import Share from "./Share.svelte";
   import { next } from "./next.svelte";
+  import Why from "./Why.svelte";
+  import { passiveWhy } from "./why";
 
   let { most = 6 }: { most?: number } = $props();
   $effect(() => {
@@ -16,7 +18,7 @@
   const pct = (v: number | null) => (v === null || Math.abs(v) < 0.0005 ? null : `${v > 0 ? "+" : ""}${formatNumber(v * 100, { maximumFractionDigits: 1 })}%`);
 </script>
 
-{#each next.picks.slice(0, most) as p (p.id)}
+{#each next.picks.slice(0, most) as p, i (p.id)}
   <div class={["pick", { stale: next.busy }]}>
     <button class="name" title={p.stats.join("\n")} onclick={() => goTo("tree", { view: "tree", node: p.id, name: p.name })}>{p.name}</button>
     <span class="why num">
@@ -25,6 +27,7 @@
       <Share n={p.builds} of={p.total} heat={p.heat} unit="builds" /><span class="dim">{p.path.length} {p.path.length === 1 ? "point" : "points"}</span>
     </span>
     <button class="btn sm" disabled={build.busy > 0} onclick={() => hub.takePath(`Took ${p.name}`, p.path)}>Take</button>
+    <div class="full"><Why text={passiveWhy(p, next.picks)} open={i === 0} /></div>
   </div>
 {:else}
   <p class="dim">{next.busy ? "Measuring what helps most" : !hub.on.length ? "Tick at least one watchlist build to get suggestions." : !hub.onTree.length ? "The ticked builds have no passives for this tree at this level." : "You already have everything close by that these builds take."}</p>
@@ -43,6 +46,9 @@
   .pick .btn {
     grid-row: 1 / 3;
     grid-column: 2;
+  }
+  .full {
+    grid-column: 1 / 3;
   }
   .stale {
     opacity: 0.6;

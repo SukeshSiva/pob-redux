@@ -23,6 +23,8 @@ class Bench {
   /** The gear slot being filled; empty for any. */
   slot = $state("");
   private wanted = $state<number | null>(null);
+  /** Opened for a socket that is still locked in the game, so gems of later levels belong in the list. */
+  ahead = $state(false);
 
   rows = $state.raw<GemSearchRow[]>([]);
   /** Names of the supports each skill takes, by group, for the build as it is now. */
@@ -75,7 +77,8 @@ class Bench {
     }
   }
 
-  browse(kind: Kind, group?: number) {
+  browse(kind: Kind, group?: number, ahead = false) {
+    this.ahead = ahead;
     this.kind = kind;
     if (group !== undefined) this.wanted = group;
     this.gems = "all";
@@ -143,6 +146,22 @@ class Bench {
     const rest = this.goals.filter((g) => g.name !== m.name);
     this.kept = { ...this.kept, [hub.owner ?? ""]: rest.length < this.goals.length ? rest : [...rest, { ...m, by: [] }] };
     localStorage.setItem("pob-redux:hub-goals", JSON.stringify(this.kept));
+  }
+
+  /** The spot a skill takes when another is dropped on it, while one of its kind is being moved. */
+  spot = (drag: { from: string | null } | null, name: string) => (drag?.from?.startsWith("order:") && this.isSpiritGem(drag.from.slice(6)) === this.isSpiritGem(name) ? `order:${name}` : undefined);
+  private isSpiritGem = (name: string) => hub.facts[name]?.kind === "spirit";
+  /** Starts moving a skill within the list it is in. Dropped outside, `off` takes it out of the build. */
+  dragSkill(e: PointerEvent, name: string, shown: string[], off?: () => void) {
+    startItemDrag(e, {
+      itemId: -1,
+      art: { name, baseName: null, rarity: null, icon: gemArt.urls[name] },
+      from: `order:${name}`,
+      fits: [],
+      ok: (slot) => (slot === "gem:out" ? !!off : slot.startsWith("order:")),
+      start: tip.hide,
+      drop: (slot) => (slot === "gem:out" ? off?.() : hub.reorder(shown, name, slot.slice(6))),
+    });
   }
 
   /** Starts dragging a gem: one from a list, or one that sits in the build. */

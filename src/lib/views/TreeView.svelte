@@ -744,6 +744,12 @@
   ]);
 
 
+  /** Your own passives left out: only where the class starts stays lit. */
+  const hidden = $derived(!pathOn && (hub.hideMine || hub.bare));
+  const noGrants: typeof granted = new Map();
+  const noSets: typeof weaponSets = new Map();
+  const starts = $derived(new Set([...allocated].filter((id) => ["classStart", "ascStart"].includes(model?.nodes.get(id)?.kind ?? ""))));
+
   interface View {
     cx: number;
     cy: number;
@@ -758,9 +764,9 @@
       ovPlain = { from: ov, copy: any ? { ...ov } : ov, any };
     }
     return {
-      alloc: pathView?.alloc ?? allocated,
-      granted,
-      ws: pathView?.sets ?? weaponSets,
+      alloc: pathView?.alloc ?? (hidden ? starts : allocated),
+      granted: hidden ? noGrants : granted,
+      ws: pathView?.sets ?? (hidden ? noSets : weaponSets),
       mode: wsMode,
       ov: ovPlain.copy,
       ovAny: ovPlain.any,
@@ -777,15 +783,16 @@
       cmp: pathView ? pathView.goal : (compareAlloc ?? hub.single),
       heat: powerOn && power !== null ? power : pathView ? null : hub.heat,
       marks: pathView || powerOn ? null : marks,
-      radii: jewelRadii,
+      radii: hidden ? [] : jewelRadii,
       keystoneRadii: build.tree?.keystoneRadii ?? [],
       unalloc: powerOn ? 1 : UNALLOC_ALPHA[ui.treeUnalloc],
     };
   }
   /** What the app would take next, for the blue marks. */
-  const nextIds = $derived(hub.markNext && hub.watch ? new Set(next.picks.slice(0, 6).flatMap((p) => p.path)) : null);
+  const nextIds = $derived(hub.markNext && hub.watch && !hub.bare ? new Set(next.picks.slice(0, 6).flatMap((p) => p.path)) : null);
   // One object until something changes: the layers are rebuilt when it does.
-  const marks = $derived(hub.markMine || nextIds ? { mine: hub.markMine, next: nextIds } : null);
+  const mineMarked = $derived(hub.markMine && !hidden);
+  const marks = $derived(mineMarked || nextIds ? { mine: mineMarked, next: nextIds } : null);
   $effect(() => {
     if (!hub.markNext) return;
     void build.rev;
@@ -2436,6 +2443,7 @@
       await clickPath(n.id);
       return;
     }
+    if (hidden) return build.say(hub.bare ? "This is the empty tree. Press Empty tree again to change your own." : "Your own tree is hidden. Set My tree to Show to change it.");
     if (n.coin) {
       if (coinLit.has(n.id)) await openCoinMenu(n.coin.slot, mouse.x, mouse.y);
       return;
@@ -2696,6 +2704,7 @@
     currentAsc;
     currentClass;
     compareAlloc;
+    hidden;
     hub.heat;
     hub.single;
     hub.counts;

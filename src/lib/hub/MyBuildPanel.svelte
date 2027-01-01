@@ -9,6 +9,10 @@
   import MyGear from "./MyGear.svelte";
   import MyGems from "./MyGems.svelte";
   import NextPicks from "./NextPicks.svelte";
+  import BuildNotes from "./BuildNotes.svelte";
+  import SyncButton from "./SyncButton.svelte";
+  import { ui } from "$lib/state/ui.svelte";
+  import AiVersions from "./AiVersions.svelte";
 
   let copying = $state<string | null>(null);
   let history = $state(false);
@@ -16,12 +20,18 @@
   const spare = $derived(hub.spare);
   const last = $derived(hub.changes[0] ?? null);
   const big = (v: number | undefined) => formatNumber(v ?? 0, { maximumFractionDigits: 0 });
+  /** The skill the character's damage is about, when the one measured here is another: the two numbers can't be compared. */
+  const other = $derived.by(() => {
+    const theirs = hub.character?.mainSkill;
+    const own = hub.measured.main?.name;
+    return theirs && own && theirs !== own ? { theirs, own } : null;
+  });
   /** Against the character as last read from the game. */
   const total = $derived.by(() => {
     const was = Object.fromEntries((hub.character?.stats ?? []).map((s) => [s.stat, s.value])) as Numbers;
     if (hub.inGame || !was.CombinedDPS) return null;
     const known = Object.fromEntries(Object.entries(hub.now).filter(([k]) => k in was));
-    return moves(was, known).filter((m) => ["Damage", "Toughness", "Life"].includes(m.label));
+    return moves(was, known).filter((m) => [other ? "" : "Damage", "Toughness", "Life"].includes(m.label));
   });
 
   const first = () => hub.nextName(hub.project ? "Version 1" : `${hub.character?.name} build`);
@@ -36,7 +46,7 @@
   <header>
     <div class="title">
       <b>{hub.inGame ? `${hub.character?.name} in game` : (hub.base?.name ?? build.info?.name ?? "My build")}</b>
-      <small>{hub.inGame ? "Your character right now" : hub.project ? `${hub.project} · ` : ""}{hub.inGame ? "" : hub.enhanced ? "AI enhanced version" : build.info?.unsaved ? "Not saved yet" : "Saved"}</small>
+      <small>{hub.inGame ? "Your character right now" : hub.project ? `${hub.project} · ` : ""}{hub.inGame ? "" : hub.enhanced && hub.plan ? hub.titleOf(hub.plan) : build.info?.unsaved ? "Not saved yet" : "Saved"}</small>
     </div>
     <button class="btn sm ghost" aria-label="Fold My build away" title="Fold away" onclick={() => hub.setMine(false)}><Icon name="caret-right" size={13} /></button>
   </header>
@@ -58,39 +68,18 @@
         <form onsubmit={(e) => { e.preventDefault(); void copy(); }}><input class="input" bind:value={copying} aria-label="Name of the new version" {@attach (el: HTMLInputElement) => el.select()} onkeydown={(e) => e.key === "Escape" && (copying = null)} /><button class="btn sm primary">Save</button></form>
       {/if}
     </div>
-    <button class="btn sm ghost left" disabled={!!hub.busy || locked || !hub.plan || hub.inPlanner} title="Your character has one file in the game's own Build Planner. It holds the whole build, with the level each part is for, and follows every change you make here." onclick={() => hub.sendToGame()}>{hub.inPlanner ? "In the game, follows every change" : hub.planned ? `Show this in the game instead of ${hub.planned.project ? `${hub.planned.project}, ` : ""}${hub.planned.name}` : "Show this build in the game"}</button>
-    {#if hub.base}
-      <div class="seg flip" role="group" aria-label="Which version">
-        <button class={{ on: !hub.enhanced }} disabled={locked || !!hub.busy} onclick={() => enhance.flip("mine")}>Mine</button>
-        <button class={{ on: hub.enhanced }} disabled={locked || !!hub.busy} onclick={() => enhance.flip("enhanced")}>AI enhanced</button>
-      </div>
-      {#if enhance.step}
-        <div class="note"><p>{enhance.step}</p><button class="btn sm" onclick={enhance.stop}>Stop here</button></div>
-      {:else if hub.enhanced && enhance.report}
-        <div class="note">
-          <p>Made by trying changes on your build and keeping what measured better. Gear is left alone.</p>
-          <Moves list={enhance.report.total} />
-          <details>
-            <summary>{enhance.report.reasons.length} {enhance.report.reasons.length === 1 ? "change" : "changes"} and why</summary>
-            {#each enhance.report.reasons as r, i (i)}<div class="reason"><b>{r.what}</b><small>{r.why}</small><Moves list={r.moves} most={3} /></div>{:else}<p>Nothing tested better than what you have.</p>{/each}
-          </details>
-          {#if enhance.stale}<p class="warn">Your own version changed since.</p>{/if}
-          <div class="actions">
-            <button class="btn sm" onclick={() => enhance.make()}>Run again</button>
-            <button class="btn sm ghost" onclick={() => hub.ask("Look at the open build and suggest the next improvements for its passives, gems and gear. Explain each one before you change anything.")}>Ask the assistant to go further</button>
-          </div>
-        </div>
-      {/if}
-    {/if}
+    {#if ui.sidebarHiddenByUser || hub.advanced.sidebar}<SyncButton />{/if}
   {/if}
 
-  <section class="numbers">
-    <div><small>Damage</small><b class="num">{big(hub.now.CombinedDPS)}</b></div>
-    <div><small>Toughness</small><b class="num">{big(hub.now.TotalEHP)}</b></div>
-    <div><small>Life</small><b class="num">{big(hub.now.Life)}</b></div>
+  <section class="tiles-of-numbers">
+    <div style:--tone="var(--brand)"><small>Damage</small><b class="num">{big(hub.now.CombinedDPS)}</b></div>
+    <div style:--tone="var(--c-physical)"><small>Toughness</small><b class="num">{big(hub.now.TotalEHP)}</b></div>
+    <div style:--tone="var(--c-life)"><small>Life</small><b class="num">{big(hub.now.Life)}</b></div>
   </section>
   <MainSkill />
-  {#if total}<div class="line"><small>Against your character now</small><Moves list={total} none="the same" /></div>{/if}
+  {#if total}<div class="line"><small>Against your character now</small><Moves list={total} none="the same" />{#if other}<small>Damage is left out: this one is about {other.own}, and your character's is about {other.theirs}.</small>{/if}</div>{/if}
+
+  {#if !hub.inGame}<AiVersions />{/if}
 
   <section class="change" aria-live="polite">
     <div class="line">
@@ -112,8 +101,13 @@
       <h4>Best passives to take next</h4>
       {#if spare}<p class={["pts num", { over: spare.main < 0 }]}>{spare.main < 0 ? `${-spare.main} more ${spare.main === -1 ? "point" : "points"} than level ${build.info?.level} usually gives` : `${spare.main} ${spare.main === 1 ? "point" : "points"} to spend at level ${build.info?.level}`}{#if spare.ascendancy}, {spare.ascendancy} ascendancy points{/if}</p>{/if}
       <NextPicks />
-      {#if build.view === "tree"}<p class="dim">Click any passive on the tree to take it, click it again to give it back.</p>{/if}
+      {#if build.view === "tree"}<p class="dim">{hub.hideMine ? "Your own tree is hidden. Show it above the tree to change it." : ""} Click any passive on the tree to take it, click it again to give it back.</p>{/if}
     {/if}
+  </section>
+
+  <section>
+    <h4>Notes</h4>
+    <BuildNotes />
   </section>
 </aside>
 
@@ -185,41 +179,11 @@
     flex: 1;
     min-width: 0;
   }
-  .left {
-    align-self: flex-start;
-  }
   /* The column scrolls; without this a long one squashes what can hide its overflow. */
   .mine > :global(*) {
     flex-shrink: 0;
   }
-  .flip {
-    display: flex;
-    overflow: hidden;
-    border: 1px solid var(--line-1);
-    border-radius: var(--r-2);
-  }
-  .flip button {
-    flex: 1;
-    padding: 5px 10px;
-    border: 0;
-    background: transparent;
-    color: var(--fg-2);
-    font: inherit;
-    font-size: var(--fs-sm);
-    cursor: var(--cursor-pointer, pointer);
-  }
-  .flip button:hover {
-    color: var(--fg-0);
-  }
-  .flip button.on {
-    background: var(--bg-active);
-    color: var(--fg-0);
-  }
-  .numbers {
-    flex-direction: row;
-    justify-content: space-between;
-  }
-  .numbers b {
+  .tiles-of-numbers b {
     font-size: var(--fs-lg);
   }
   .change {
@@ -229,19 +193,7 @@
   .past {
     opacity: 0.8;
   }
-  details {
-    width: 100%;
-    font-size: var(--fs-sm);
-  }
-  summary {
-    cursor: var(--cursor-pointer, pointer);
-  }
-  .reason {
-    padding: 6px 0;
-    border-bottom: 1px solid var(--line-1);
-  }
-  .pts.over,
-  .warn {
+  .pts.over {
     color: var(--warn);
   }
 </style>

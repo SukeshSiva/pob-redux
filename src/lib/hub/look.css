@@ -1,0 +1,204 @@
+/* How PoB Exilodus looks, on top of PoB Redux's own app.css. Everything of ours that is about style and not about one
+   screen belongs here, so taking in a new PoB Redux never touches it. Plain gradients only: no blur, no animation that runs. */
+
+:root {
+  --r-1: 8px;
+  --r-2: 12px;
+  --gap: 10px;
+  --titlebar-h: 46px;
+  /* What the app made or suggests. */
+  --ai: #a78bfa;
+  --lift: 0 1px 0 rgb(255 255 255 / 0.045) inset, 0 6px 18px rgb(0 0 0 / 0.28);
+}
+:root[data-theme="dark"],
+.scope-dark {
+  --bg-0: oklch(14.2% 0.018 284);
+  --bg-1: oklch(18.2% 0.021 284);
+  --bg-2: oklch(21.8% 0.024 284);
+  --bg-3: oklch(25.4% 0.027 284);
+  --bg-hover: oklch(28.2% 0.030 284);
+  --bg-active: oklch(32.0% 0.036 284);
+  --line-0: oklch(24.5% 0.022 284);
+  --line-1: oklch(29.5% 0.026 284);
+  --line-2: oklch(39.0% 0.032 284);
+  --brand: oklch(74% 0.155 55);
+  --accent: oklch(78% 0.145 62);
+  --accent-fg: oklch(18% 0.03 60);
+  --primary-hover: oklch(84% 0.135 66);
+}
+:root[data-theme="light"],
+:root[data-theme="delirium"],
+:root[data-theme="kingsmarch"] {
+  --ai: #6d46d9;
+  --lift: 0 1px 2px rgb(20 20 50 / 0.07), 0 6px 16px rgb(20 20 50 / 0.06);
+}
+
+/* --- the frame */
+
+#app > .app {
+  background:
+    radial-gradient(900px 420px at 8% -8%, color-mix(in oklab, var(--brand) 15%, transparent), transparent 70%),
+    radial-gradient(900px 460px at 96% -10%, color-mix(in oklab, var(--ai) 15%, transparent), transparent 70%), var(--bg-0);
+}
+.app .titlebar {
+  background: transparent;
+  border-bottom-color: color-mix(in oklab, var(--line-1) 60%, transparent);
+}
+.app .titlebar .tab {
+  border-radius: 10px;
+  font-weight: 500;
+}
+.app .titlebar .tab.active {
+  background: linear-gradient(180deg, color-mix(in oklab, var(--brand) 26%, var(--bg-2)), color-mix(in oklab, var(--brand) 12%, var(--bg-2)));
+  color: var(--fg-0);
+  font-weight: 650;
+}
+.app .view.framed,
+.app aside.rail,
+.app aside.now,
+.app aside.mine {
+  border-color: color-mix(in oklab, var(--line-1) 75%, transparent);
+  background: linear-gradient(180deg, color-mix(in oklab, var(--bg-1) 92%, var(--fg-0) 1.5%), var(--bg-1) 220px);
+  box-shadow: var(--lift);
+}
+.app .view.framed {
+  background: color-mix(in oklab, var(--bg-0) 82%, transparent);
+}
+
+/* --- controls */
+
+.btn {
+  height: 30px;
+  padding: 0 14px;
+  font-weight: 500;
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.05) inset;
+}
+.btn.sm {
+  height: 26px;
+  padding: 0 10px;
+}
+.btn.ghost {
+  box-shadow: none;
+}
+.btn.primary {
+  background: linear-gradient(180deg, var(--primary-hover), var(--accent));
+  font-weight: 650;
+}
+.btn:focus-visible,
+.app button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.input,
+.select {
+  height: 30px;
+}
+.input.sm,
+.select.sm {
+  height: 28px;
+}
+/* Every either-or switch: a track with the chosen one raised on it. */
+.app .seg {
+  padding: 3px;
+  gap: 2px;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--bg-0) 60%, var(--bg-1));
+}
+.app .seg button {
+  border-radius: 7px;
+}
+.app .seg button.on {
+  background: var(--bg-active);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  color: var(--fg-0);
+  font-weight: 600;
+}
+
+/* --- our own screens */
+
+.app .hubpage {
+  padding: 22px 24px;
+}
+.app .hubpage h1 {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.app .hubpage h2 {
+  font-weight: 700;
+}
+.app .hubpage h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.app .hubpage article,
+.app .hubpage .cols section,
+.app aside.mine .card {
+  border-color: var(--line-1);
+  background: linear-gradient(180deg, var(--bg-2), var(--bg-1));
+  box-shadow: var(--lift);
+}
+.app .hubpage article {
+  margin-bottom: 12px;
+  padding: 14px 16px;
+}
+.app .hubpage .cols {
+  gap: 14px;
+}
+.app .hubpage .cols section {
+  padding: 18px;
+}
+.app .hubpage .cols section > h2,
+.app .hubpage .cols .h h2 {
+  font-size: var(--fs-lg);
+}
+
+/* Numbers: each in a tile, in the colour the game gives it. */
+.app .tiles-of-numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: 10px;
+  margin: 18px 0;
+}
+.app .tiles-of-numbers > * {
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-2);
+  background: linear-gradient(180deg, color-mix(in oklab, var(--tone, var(--fg-3)) 13%, var(--bg-2)), var(--bg-1));
+  box-shadow: var(--lift);
+}
+.app .tiles-of-numbers small {
+  color: var(--fg-2);
+}
+.app aside .tiles-of-numbers {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+.app aside .tiles-of-numbers > * {
+  padding: 7px 9px;
+  border-radius: var(--r-1);
+  box-shadow: none;
+}
+.app aside h4 {
+  font-size: var(--fs-md);
+  font-weight: 650;
+}
+.app aside.now section,
+.app aside.mine > section {
+  gap: 9px;
+}
+.app .watchbar {
+  gap: 10px;
+  padding: 12px 16px;
+  background: color-mix(in oklab, var(--bg-1) 70%, transparent);
+}
+.app .watchbar .chip {
+  height: 28px;
+  border-radius: 14px;
+}
+.app .watchbar .who {
+  line-height: 28px;
+}

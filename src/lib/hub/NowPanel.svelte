@@ -10,12 +10,13 @@
   import GemChip from "./GemChip.svelte";
   import { hub } from "./hub.svelte";
   import { overlays } from "$lib/state/overlays.svelte";
+  import { itemDrag } from "$lib/item-drag.svelte";
 
   data.use("gear");
   const c = $derived(hub.character!);
   let clock = $state(Date.now());
   $effect(() => {
-    const t = setInterval(() => (clock = Date.now()), 20_000);
+    const t = setInterval(() => !document.hidden && (clock = Date.now()), 60_000);
     return () => clearInterval(t);
   });
   const ago = $derived.by(() => {
@@ -44,6 +45,14 @@
       return !had || links.length ? [{ name, isNew: !had, links }] : [];
     });
   });
+  const spirit = (s: { name: string }) => hub.facts[s.name]?.kind === "spirit";
+  const kinds = $derived([
+    { title: "Skill gems", list: hub.inOrder(c.skills.filter((s) => !spirit(s)), (s) => s.name) },
+    { title: "Spirit gems", list: hub.inOrder(c.skills.filter(spirit), (s) => s.name) },
+  ].filter((k) => k.list.length));
+  const drag = $derived(itemDrag.current);
+  /** Which edge the moved skill would land on. */
+  const edge = (names: string[], name: string) => (drag?.over !== `order:${name}` || drag.from === drag.over ? "" : names.indexOf(drag.from?.slice(6) ?? "") < names.indexOf(name) ? "below" : "above");
   const worn = $derived(new Set(c.items.map((i) => i.name)));
   const gear = $derived(data.slots.flatMap((s) => {
     const item = data.items.find((i) => i.id === s.itemId);
@@ -63,18 +72,18 @@
       <button class="btn sm ghost icon" title="Fold away" aria-label="Fold In game now away" onclick={() => hub.setLive(false)}><Icon name="caret-right" size={13} /></button>
     </header>
 
-    <div class="numbers">
-      <div><small>Damage</small><b class="num">{stat("CombinedDPS")}</b></div>
-      <div><small>Toughness</small><b class="num">{stat("TotalEHP")}</b></div>
-      <div><small>Life</small><b class="num">{stat("Life")}</b></div>
+    <div class="tiles-of-numbers">
+      <div style:--tone="var(--brand)"><small>Damage</small><b class="num">{stat("CombinedDPS")}</b></div>
+      <div style:--tone="var(--c-physical)"><small>Toughness</small><b class="num">{stat("TotalEHP")}</b></div>
+      <div style:--tone="var(--c-life)"><small>Life</small><b class="num">{stat("Life")}</b></div>
     </div>
     <div class="numbers">{#each RES as [label, key, colour] (key)}<div><small>{label}</small><b class="num res" style:color={`var(${colour})`}>{stat(key)}%</b></div>{/each}</div>
-    <button class="btn sm" disabled={!!hub.busy || !!enhance.step} title="Makes a build from your character as it is now, then tries gems and passives on it and keeps what measures better" onclick={() => enhance.improveNow()}>Improve what I have now</button>
+    <button class="btn sm" disabled={!!hub.busy || !!enhance.step} title={`Makes an AI version from your character as it is now${hub.base ? ` and puts it under ${hub.base.name}` : ""}`} onclick={() => enhance.improveNow()}>Improve what I have now</button>
     <button class={["btn sm", { on: overlays.isOpen("next") }]} aria-pressed={overlays.isOpen("next")} title="A small window that stays over the game and says what to do next. The game has to run in a window or borderless." onclick={() => (overlays.isOpen("next") ? overlays.close("next") : overlays.open("next"))}>{overlays.isOpen("next") ? "Close the small window" : "Show my next step over the game"}</button>
 
     {#if planning}
       <section>
-        <h4>{left ? `Left to do for ${hub.base?.name ?? "my build"}` : `You have all of ${hub.base?.name ?? "my build"}`}</h4>
+        <h4>{left ? `Left to do for ${(hub.plan && hub.fullName(hub.plan)) || "my build"}` : `You have all of ${(hub.plan && hub.fullName(hub.plan)) || "my build"}`}</h4>
         {#if !sameTree}<p class="dim">Your build is on another patch's tree, so passives can't be compared.</p>{/if}
         {#if toTake.length}<p><b>{toTake.length}</b> {toTake.length === 1 ? "passive" : "passives"} to take{named(toTake).length ? `: ${named(toTake).slice(0, 4).join(", ")}${named(toTake).length > 4 ? ` and ${named(toTake).length - 4} more` : ""}` : ""}</p>{/if}
         {#if toGive.length}<p><b>{toGive.length}</b> {toGive.length === 1 ? "passive" : "passives"} you have {toGive.length === 1 ? "is" : "are"} not in it</p>{/if}
@@ -85,14 +94,17 @@
 
     {#if build.view === "skills"}
       <section>
-        <h4>Gems</h4>
-        {#each c.skills as s (s.name)}
+        {#each kinds as k (k.title)}
+        {const names = $derived(k.list.map((s) => s.name))}
+        <h4>{k.title}</h4>
+        {#each k.list as s (s.name)}
           {const open = $derived(c.sockets?.[s.name])}
-          <div class="skill">
-            <GemChip name={s.name} />
+          <div class={["skill", edge(names, s.name)]} data-drop-slot={bench.spot(drag, s.name)}>
+            <div class="grab" role="group" aria-label={s.name} title="Drag to put it where you like" onpointerdown={(e) => bench.dragSkill(e, s.name, names)}><GemChip name={s.name} /></div>
             {#if open}<small>{s.links.length} of {open} open sockets used</small>{/if}
             <div class="links">{#each s.links as l (l)}<GemChip name={l} size="sm" />{/each}</div>
           </div>
+        {/each}
         {/each}
       </section>
     {:else if build.view === "items"}
@@ -107,6 +119,9 @@
 {/if}
 
 <style>
+  .tiles-of-numbers b {
+    font-size: var(--fs-lg);
+  }
   .now {
     flex: none;
     display: flex;
@@ -180,6 +195,15 @@
   }
   .numbers .res {
     font-size: var(--fs-sm);
+  }
+  .grab {
+    cursor: grab;
+  }
+  .above {
+    box-shadow: 0 -3px 0 var(--focus);
+  }
+  .below {
+    box-shadow: 0 3px 0 var(--focus);
   }
   .skill {
     padding-bottom: 8px;

@@ -7,6 +7,8 @@
   import { hub } from "./hub.svelte";
   import Share from "./Share.svelte";
   import type { SkillPick } from "./levels";
+  import Why from "./Why.svelte";
+  import { bestSupportWhy } from "./why";
 
   const total = $derived(hub.shown.length);
   const mine = $derived((build.skills?.socketGroups ?? []).filter((g) => !g.mercenary).map((g) => ({ index: g.index, names: g.gems.map((x) => x.nameSpec ?? x.name ?? "") })));
@@ -37,6 +39,9 @@
 {#snippet block(s: SkillPick)}
   {const own = $derived(groupOf(s.name))}
   {const fact = $derived(hub.facts[s.name])}
+  {const kin = $derived(new Set(own?.names.map(hub.kin)))}
+  {const links = $derived(s.by.length > 1 ? s.links.filter((l) => l.weight / s.weight >= hub.minShare - 1e-6) : s.links)}
+  {const lacks = $derived(own ? links.flatMap((l) => { const g = kin.has(hub.kin(l.name)) ? undefined : gain(own.index, l.name); return g === undefined ? [] : [{ name: l.name, gain: g, by: l.by.length }]; }) : [])}
   <article class={{ later: !fits(s.name) }}>
     <div class="skill">
       <span class="grab" role="presentation" onpointerdown={(e) => fact && bench.dragGem(e, s.name)}><GemChip name={s.name} size="md" have={!!own} /></span>
@@ -44,13 +49,14 @@
       {#if !own && fact}<button class="btn sm" disabled={build.busy > 0} onclick={() => bench.add(s.name)}>Add to mine</button>{/if}
     </div>
     {#if !fits(s.name)}<p class="warn">Unlocks at level {fact?.level}{fact?.uncut ? ` with an ${fact.uncut}` : ""}</p>{/if}
-    {#if s.links.length}
+    {#if s.by.length === 1 && total > 1}<p class="dim">Only {who(s.by).split("\n").at(-1)!.trim()} runs this, so there are no others to compare its supports with.</p>{/if}
+    {#if links.length}
       <div class="links">
-        {#each s.links.slice(0, 10) as l (l.name)}
-          {const has = $derived(!!own?.names.includes(l.name))}
+        {#each links.slice(0, 10) as l (l.name)}
+          {const has = $derived(kin.has(hub.kin(l.name)))}
           {const adds = $derived(has ? undefined : gain(own?.index, l.name))}
           <span class="link grab" role="presentation" title={who(l.by)} onpointerdown={(e) => bench.dragGem(e, l.name)}>
-            <GemChip name={l.name} have={has} group={own?.index} dim={!fits(l.name)} share={total > 1 ? { n: l.by.length, of: s.by.length } : undefined}>
+            <GemChip name={l.name} have={has} group={own?.index} dim={!fits(l.name)} share={s.by.length > 1 ? { n: l.by.length, of: s.by.length, heat: hub.heatIn(l.weight, s.by), title: `${l.by.length} of the ${s.by.length} builds that run ${s.name} use it there. ${hub.usersOf(l.name).size} of all ${total} use it on some skill.` } : undefined}>
               {#if adds !== undefined && Math.abs(adds) >= 0.0005}<small class={["num", adds > 0 ? "up" : "down"]} title="What it would do to your {s.name}'s damage, tried on your build">{pct(adds)}</small>{/if}
               {#if own && !has && hub.facts[l.name]}<button class="btn sm ghost" disabled={build.busy > 0} aria-label={`Add ${l.name} to ${s.name}`} onclick={() => bench.put(l.name, own.index)}>Add</button>{/if}
             </GemChip>
@@ -58,10 +64,11 @@
         {/each}
       </div>
     {/if}
+    {#if lacks.length}<div class="because"><Why text={bestSupportWhy(s.name, lacks, s.by.length)} ask="Which one first, and why?" open={s === active.find((x) => groupOf(x.name))} /></div>{/if}
   </article>
 {/snippet}
 
-<div class="page" data-drop-slot="gem:out">
+<div class="page hubpage" data-drop-slot="gem:out">
   <div class="seg" role="group" aria-label="What to look through">
     <button class={{ on: bench.gems === "builds" }} onclick={() => (bench.gems = "builds")}>What builds run</button>
     <button class={{ on: bench.gems === "all" }} onclick={() => (bench.gems = "all")}>Every gem</button>
@@ -76,7 +83,7 @@
   {:else}
     <header>
       <h2>{total === 1 ? hub.shown[0]!.label : `What ${total} builds run`}{hub.level === null ? "" : ` at level ${hub.level}`}</h2>
-      <p class="dim">The small number on a gem is the uncut gem level that makes it. A green level means you can use it now. A bold green name means you have it. Drag any gem onto your build, or hover it for the details.</p>
+      <p class="dim">The small number on a gem is the uncut gem level that makes it. A green level means you can use it now. A bold green name means you have it. Drag any gem onto your build, or hover it for the details. "3 of 4" on a support means 3 of the 4 builds that run that skill use it there, whatever level of the gem they have.</p>
       {#if loose.length}<p class="dim" title={loose.map((s) => s.label).join("\n")}>{loose.length} of {total} have no part of their own for level {hub.level}, so the app cut their next part down to the gems that level can use.</p>{/if}
     </header>
     <h3>Skills</h3>
@@ -153,9 +160,13 @@
     margin-left: auto;
     color: var(--fg-2);
   }
+  .because {
+    margin-top: 8px;
+    padding-left: 40px;
+  }
   .links {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
     gap: 4px 14px;
     margin-top: 8px;
     padding-left: 40px;

@@ -8,6 +8,8 @@
   import { goTo } from "$lib/state/tabs.svelte";
   import { goals, type Closer } from "./aims.svelte";
   import { hub } from "./hub.svelte";
+  import Why from "./Why.svelte";
+  import { closerWhy } from "./why";
 
   const n = (v: number) => formatNumber(v, { maximumFractionDigits: 0 });
   $effect(() => {
@@ -49,6 +51,7 @@
           <small>{c.cost}</small>
           <button class="btn sm" disabled={build.busy > 0} onclick={() => use(c)}>{c.node ? "Take" : "Try on"}</button>
         </div>
+        <Why text={closerWhy({ ...c, text: stripPobText(c.text), cost: c.points }, goals.closers.map((x) => ({ ...x, text: stripPobText(x.text), cost: x.points })), g.want - g.have, g.unit)} open={i === 0} />
       {/each}
     {/if}
   </div>

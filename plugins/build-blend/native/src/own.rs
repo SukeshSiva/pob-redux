@@ -25,6 +25,9 @@ pub struct Character {
     pub data: String,
     pub xml: String,
     pub digest: Digest,
+    /// Read since the app measures the strongest skill; before that it was whichever the game listed first.
+    #[serde(default)]
+    pub strongest: bool,
 }
 
 impl Character {
@@ -117,12 +120,13 @@ pub fn sync(host: &dyn Host, work: &Work, args: &Value) -> Result<(), String> {
     let account = text(args, "account");
     let mut all = characters(host)?;
     let at = all.list.iter().position(|c| c.name == name && (c.account.is_none() || c.account.as_deref() == account));
-    let next = match at.map(|i| &all.list[i]).filter(|c| c.data == data) {
+    let next = match at.map(|i| &all.list[i]).filter(|c| c.data == data && c.strongest) {
         Some(c) => Character { synced_at: now(), account: account.map(str::to_string), ..c.clone() },
         None => {
+            // The game lists skills in any order, and PoB would measure the first: a dash, as likely as not.
             let xml = work.import("import_character", json!({ "data": data, "name": name, "account": account }))?;
             let digest = digest::reference(work.engine(), json!({ "xml": xml, "label": name }))?;
-            Character { name: name.into(), account: account.map(str::to_string), synced_at: now(), data: data.into(), xml, digest }
+            Character { name: name.into(), account: account.map(str::to_string), synced_at: now(), data: data.into(), xml, digest, strongest: true }
         }
     };
     if let Some(builds) = root(args) {
@@ -228,12 +232,20 @@ impl<'a> Work<'a> {
 
 /// The XML of a build that PoB can only import into the open build's place. The open build is put back after, whatever happens.
 pub fn borrow(host: &dyn Host, method: &str, params: Value) -> Result<String, String> {
-    borrow_with(host, || host.engine(method, params).map(|_| ()))
+    borrow_with(host, || host.engine(method, params).and_then(|_| strongest(host, method)))
+}
+
+/// A character's damage is measured on the skill that hits hardest. A guide's is settled by its title, in `digest::measured`.
+fn strongest(host: &dyn Host, method: &str) -> Result<(), String> {
+    if method == "import_character" {
+        host.engine("skill_damage", json!({ "pick": true }))?;
+    }
+    Ok(())
 }
 
 /// `borrow` on an engine nobody is looking at, so nothing has to be put back.
 pub fn made_aside(host: &dyn Host, method: &str, params: Value) -> Result<String, String> {
-    let made = host.engine(method, params).and_then(|_| host.engine("save_build_xml", json!({})));
+    let made = host.engine(method, params).and_then(|_| strongest(host, method)).and_then(|()| host.engine("save_build_xml", json!({})));
     // A digest is read against the open build, and one compared with itself would list no differences.
     host.engine("new_build", json!({}))?;
     made?["xml"].as_str().map(str::to_string).ok_or_else(|| "that build could not be read".into())

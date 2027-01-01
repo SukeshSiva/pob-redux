@@ -18,6 +18,14 @@
   import { shopFor } from "./shop";
   import { hasItem, mustHaves, type MustHave as Wanted } from "./steps";
   import { wishItem } from "./targets";
+  import Why from "./Why.svelte";
+  import { itemWhy } from "./why";
+
+  const why = (r: SlotRow) => {
+    if (!r.verdict || !r.best) return "";
+    const second = r.rivals.find((v) => v.preview && v.wearable === r.best!.wearable && v.item.name !== r.best!.item.name);
+    return itemWhy({ mine: r.mine && name(r), best: stripPobText(r.best.item.name), moves: r.best.moves, second: second && { name: stripPobText(second.item.name), moves: second.moves }, verdict: r.verdict, needs: r.later ? r.best.preview!.requirementsShort : undefined });
+  };
 
   let open = $state<string | null>(null);
   $effect(() => {
@@ -76,7 +84,7 @@
   const tryOn = (r: SlotRow, v: Rival) => hub.edit(`${r.label}: ${stripPobText(v.item.name)}`, () => engine.equipItemRaw(v.item.text!, r.slot));
 </script>
 
-<div class="page" data-drop-slot="gear:out">
+<div class="page hubpage" data-drop-slot="gear:out">
   <div class="seg" role="group" aria-label="What to look through">
     <button class={{ on: bench.items === "builds" }} onclick={() => (bench.items = "builds")}>What builds wear</button>
     <button class={{ on: bench.items === "all" }} onclick={() => (bench.items = "all")}>Every unique</button>
@@ -111,8 +119,10 @@
             {#if r.best && r.verdict === "worse"}<Moves list={r.best.moves} most={2} />{/if}
             <Icon name={on ? "caret-up" : "caret-down"} size={12} />
           </button>
+          {#if r.verdict === "worse" && !on}<div class="because"><Why text={why(r)} ask={`Why ${stripPobText(r.best?.item.name)}?`} open={r === gear.rows.find((x) => x.verdict === "worse")} /></div>{/if}
           {#if on}
             <div class="more">
+              <Why text={why(r)} ask="What the app makes of it" open />
               {#if r.wanted.length}
                 <h4>What to aim for</h4>
                 <p class="dim">What these builds have here, at a middle roll. Green: yours has it. Tick what the search should ask for.</p>
@@ -285,6 +295,9 @@
   }
   .say {
     color: var(--fg-3);
+  }
+  .because {
+    padding: 0 12px 6px 46px;
   }
   .more {
     padding: 4px 12px 12px 46px;

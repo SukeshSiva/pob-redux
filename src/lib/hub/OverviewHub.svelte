@@ -17,10 +17,14 @@
   import NextPicks from "./NextPicks.svelte";
   import Standing from "./Standing.svelte";
   import { tip } from "./tip.svelte";
+  import BuildNotes from "./BuildNotes.svelte";
+  import Fight from "./Fight.svelte";
+  import { lead, nameOf } from "./bench.svelte";
 
   data.use("stats", "gear", "summary");
   const n = (v: number) => formatNumber(v, { maximumFractionDigits: 0 });
   const groups = $derived((build.skills?.socketGroups ?? []).filter((g) => g.enabled && !g.mercenary && g.duplicateOf === undefined && g.gems.some((x) => !x.support && hub.facts[x.nameSpec ?? ""])).sort((a, b) => Number(b.isMainSkill) - Number(a.isMainSkill)));
+  const gems = $derived(hub.inOrder(groups, (g) => nameOf(lead(g))));
   const resists = $derived([
     ["Fire", "FireResist", "--c-fire"],
     ["Cold", "ColdResist", "--c-cold"],
@@ -29,36 +33,36 @@
   ] as const);
   const spare = $derived(hub.spare);
   const todo = $derived.by(() => {
-    const out: { text: string; view: "tree" | "skills" | "items" }[] = [];
+    const out: { text: string; why: string; view: "tree" | "skills" | "items" }[] = [];
     if (!spare) return out;
-    if (spare.main > 0) out.push({ text: `${spare.main} passive ${spare.main === 1 ? "point" : "points"} to spend`, view: "tree" });
-    if (spare.ascendancy) out.push({ text: `${spare.ascendancy} ascendancy points to spend`, view: "tree" });
+    if (spare.main > 0) out.push({ text: `${spare.main} passive ${spare.main === 1 ? "point" : "points"} to spend`, why: "Points you already earned and get nothing for yet. The best places for them are in the list below.", view: "tree" });
+    if (spare.ascendancy) out.push({ text: `${spare.ascendancy} ascendancy points to spend`, why: "These are worth more than normal passives, so they come first.", view: "tree" });
     const low = resists.filter(([, k]) => k !== "ChaosResist" && data.n(k) < 75);
-    if (low.length) out.push({ text: `${low.map(([l, k]) => `${l} ${n(data.n(k))}%`).join(", ")} ${low.length > 1 ? "are" : "is"} under the 75% cap`, view: "items" });
+    if (low.length) out.push({ text: `${low.map(([l, k]) => `${l} ${n(data.n(k))}%`).join(", ")} ${low.length > 1 ? "are" : "is"} under the 75% cap`, why: `${low[0]![0]} hits you ${n(((100 - data.n(low[0]![1])) / 25) * 100 - 100)}% harder than it would at the cap. Gear is the cheapest way to fix that, and Goals below finds what helps.`, view: "items" });
     const main = groups.find((g) => g.isMainSkill);
-    if (main && main.gems.filter((x) => x.support).length < 3) out.push({ text: `Your main skill has only ${main.gems.filter((x) => x.support).length} supports`, view: "skills" });
-    if ((hub.now.SpiritUnreserved ?? 0) >= 30) out.push({ text: `${n(hub.now.SpiritUnreserved!)} spirit unused`, view: "skills" });
+    if (main && main.gems.filter((x) => x.support).length < 3) out.push({ text: `Your main skill has only ${main.gems.filter((x) => x.support).length} supports`, why: "Each support multiplies the skill's damage instead of adding to it, so an empty socket on this skill costs more than anywhere else.", view: "skills" });
+    if ((hub.now.SpiritUnreserved ?? 0) >= 30) out.push({ text: `${n(hub.now.SpiritUnreserved!)} spirit unused`, why: "Spirit only does something while a spirit gem holds it. Another aura or buff would cost you nothing.", view: "skills" });
     return out;
   });
 </script>
 
-<div class="page">
+<div class="page hubpage">
   <header>
     <div>
-      <h1>{hub.inGame ? hub.character?.name : (hub.plan?.name ?? build.info?.name)}</h1>
+      <h1>{hub.inGame ? hub.character?.name : (hub.plan ? hub.fullName(hub.plan) : build.info?.name)}</h1>
       <p class="dim">{build.info?.ascendClassName && build.info.ascendClassName !== "None" ? build.info.ascendClassName : build.info?.className}, level {build.info?.level}{hub.inGame ? ", as in the game now" : ""}</p>
     </div>
     <button class="btn sm ghost" onclick={() => hub.setAdvanced("overview", true)}>PoB detailed overview</button>
   </header>
 
-  <div class="stats">
-    <div class="stat big"><small title={data.headline.label}>Damage</small><b class="num">{n(data.headline.value)}</b></div>
-    <div class="stat big"><small title="Effective hit pool: how much damage it takes to kill you">Toughness</small><b class="num">{n(data.n("TotalEHP"))}</b></div>
-    <div class="stat"><small>Life</small><b class="num">{n(data.n("Life"))}</b></div>
-    <div class="stat"><small>Energy shield</small><b class="num">{n(data.n("EnergyShield"))}</b></div>
-    <div class="stat"><small>Mana</small><b class="num">{n(data.n("Mana"))}</b></div>
-    <div class="stat"><small>Spirit</small><b class="num">{n(data.n("Spirit"))}</b></div>
-    {#each resists as [label, key, colour] (key)}<div class="stat"><small>{label}</small><b class="num" style:color={`var(${colour})`}>{n(data.n(key))}%</b></div>{/each}
+  <div class="tiles-of-numbers">
+    <div class="stat big" style:--tone="var(--brand)"><small title={data.headline.label}>Damage</small><b class="num">{n(data.headline.value)}</b></div>
+    <div class="stat big" style:--tone="var(--c-physical)"><small title="Effective hit pool: how much damage it takes to kill you">Toughness</small><b class="num">{n(data.n("TotalEHP"))}</b></div>
+    <div class="stat" style:--tone="var(--c-life)"><small>Life</small><b class="num">{n(data.n("Life"))}</b></div>
+    <div class="stat" style:--tone="var(--c-es)"><small>Energy shield</small><b class="num">{n(data.n("EnergyShield"))}</b></div>
+    <div class="stat" style:--tone="var(--c-mana)"><small>Mana</small><b class="num">{n(data.n("Mana"))}</b></div>
+    <div class="stat" style:--tone="var(--c-spirit)"><small>Spirit</small><b class="num">{n(data.n("Spirit"))}</b></div>
+    {#each resists as [label, key, colour] (key)}<div class="stat" style:--tone={`var(${colour})`}><small>{label}</small><b class="num" style:color={`var(${colour})`}>{n(data.n(key))}%</b></div>{/each}
   </div>
   <MainSkill />
   <Standing items={data.items} />
@@ -67,9 +71,14 @@
     <div class="col">
     <section>
       <h2>Up next</h2>
-      {#each todo as t (t.text)}<button class="todo" onclick={() => goTo(t.view)}>{t.text}</button>{/each}
+      {#each todo as t (t.text)}<button class="todo" onclick={() => goTo(t.view)}><b>{t.text}</b><small>{t.why}</small></button>{/each}
       <NextPicks most={4} />
       <ComingUp />
+    </section>
+    <section>
+      <h2>What you fight</h2>
+      <p class="dim">Damage and toughness depend on who you fight and what is going on. Set it to what you do now, and everything is measured that way.</p>
+      <Fight />
     </section>
     <section>
       <h2>Goals</h2>
@@ -94,11 +103,15 @@
     <div class="col">
     <section>
       <div class="h"><h2>Gems</h2><button class="btn sm ghost" onclick={() => goTo("skills")}>Open</button></div>
-      {#each groups as g (g.index)}
+      {#each gems as g (g.index)}
         <div class="group">
           {#each g.gems as x (x.index)}<GemChip name={x.nameSpec ?? x.name ?? ""} size={x.support ? "sm" : "md"} dim={!x.enabled} hover={(e) => tip.show(e, () => engine.gemTooltip(g.index, x.index))}>{#if !x.support}<small>level {x.level}{g.isMainSkill ? ", main" : ""}</small>{/if}</GemChip>{/each}
         </div>
       {:else}<p class="dim">No skill gems yet.</p>{/each}
+    </section>
+    <section>
+      <h2>Notes</h2>
+      <BuildNotes />
     </section>
     {#if hub.character}
       <section>
@@ -136,12 +149,6 @@
   }
   h2 {
     font-size: var(--fs-md);
-  }
-  .stats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px 26px;
-    margin: 16px 0;
   }
   .stat small {
     display: block;
@@ -204,6 +211,12 @@
     font: inherit;
     text-align: left;
     cursor: var(--cursor-pointer, pointer);
+  }
+  .todo small {
+    display: block;
+    color: var(--fg-2);
+    font-size: var(--fs-xs);
+    line-height: 1.45;
   }
   .todo:hover {
     background: var(--bg-hover);

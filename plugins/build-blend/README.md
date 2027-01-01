@@ -33,9 +33,15 @@ Almost everything is in two folders, so that merging PoB Redux stays easy.
 | `bench.svelte.ts` | Putting gems and items on the build, by button or by dragging |
 | `MyGems.svelte`, `MyGear.svelte` | The sockets and gear slots things are dropped on |
 | `GemBrowser.svelte`, `UniqueBrowser.svelte` | Every gem and every unique, with search and sorting |
+| `SyncButton.svelte` | The open version into the game |
+| `why.ts`, `Why.svelte` | The reason behind each suggestion, in words |
+| `order.ts` | Your own order of skills |
+| `versions.ts`, `AiVersions.svelte` | AI versions under the version they came from, and the screen that makes and explains them |
+| `look.css` | Our look, on top of `src/app.css` |
+| `fight.ts`, `Fight.svelte`, `BuildNotes.svelte` | What the numbers assume, and notes |
 | `sockets.ts`, `steps.ts`, `levels.ts` | Rules: support sockets, a build at a level, how builds are averaged |
 | `curate.ts`, `world.svelte.ts` | Which public guides make up the app's lists |
-| `enhance.svelte.ts`, `next.svelte.ts` | Trying changes and keeping what measures better |
+| `enhance.svelte.ts`, `swaps.ts`, `next.svelte.ts` | Trying changes and keeping what measures better |
 | `aims.svelte.ts`, `Goals.svelte` | Numbers to reach, and what closes the gap |
 | `journal.svelte.ts`, `History.svelte`, `diff.ts` | What changed: on the character, in a guide, in a world list |
 | `worth.svelte.ts` | What an item would do for the open build, tried one at a time |

@@ -798,6 +798,10 @@ M.ping = function()
 	return { ok = true, buildLoaded = (build.calcsTab ~= nil and build.calcsTab.mainOutput ~= nil) }
 end
 
+-- Lua waits for the heap to double before it collects, and Windows never gets that peak back in full. Half as much again costs
+-- about 2% in time and peaks a fifth lower.
+collectgarbage("setpause", 150)
+
 -- Lua heap in MB, as it stands; `gc` runs a full collection first.
 M.mem = function()
 	return { mb = math.floor(collectgarbage("count") / 1024) }
@@ -7188,6 +7192,26 @@ M.support_gains = function(p)
 	build.mainSocketGroup, GlobalCache.cachedData.CALCULATOR = mainGroup, cache
 	if not ok then error(err, 0) end
 	return { gains = gains }
+end
+
+-- What each skill group deals as the main skill. `pick` makes the strongest one the main skill; otherwise nothing changes.
+M.skill_damage = function(p)
+	ensureBuild()
+	local calcFunc = build.calcsTab:GetMiscCalculator(build)
+	local mainGroup, cache = build.mainSocketGroup, GlobalCache.cachedData.CALCULATOR
+	local damage, best = array({}), nil
+	for index, group in ipairs(build.skillsTab.socketGroupList) do
+		if group.enabled ~= false and group.gemList[1] then
+			build.mainSocketGroup = index
+			local ok, value = pcall(gemUtil.mainSkillDamage, calcFunc)
+			value = ok and num(value) or 0
+			damage[#damage + 1] = { index = index, damage = value }
+			if value > 0 and (not best or value > best.damage) then best = damage[#damage] end
+		end
+	end
+	build.mainSocketGroup, GlobalCache.cachedData.CALCULATOR = mainGroup, cache
+	if p and p.pick and best and best.index ~= mainGroup then M.set_main_skill({ index = best.index }) end
+	return { damage = damage, best = best and best.index or null }
 end
 
 -- What a group's skill deals on each of its stat sets and parts; the build keeps its own choices.
@@ -20364,6 +20388,13 @@ function gemUtil.runSkillOpt(p)
 		passes = math.max(1, math.min(2, tonumber(p.passes) or 2)),
 		topK = math.max(1, math.min(8, tonumber(p.topK) or 5)),
 	}
+	-- Only these supports may be put in; the best of the rest is still reported, in `outside`.
+	local only
+	if type(p.only) == "table" then
+		only = {}
+		for _, id in ipairs(p.only) do only[id] = true end
+	end
+	local outside = array({})
 	local optKeys = keystone.profile()
 	local locked = {}
 	if type(p.locked) == "table" then
@@ -20494,6 +20525,7 @@ function gemUtil.runSkillOpt(p)
 						local curDead = gemUtil.unsupported(group, curGem) ~= nil
 						local curConv = gemUtil.isConversionSupport(curGem.gemData)
 						local ranked = {}
+						local other
 						for ci, candId in ipairs(candidates) do
 							local gemData = data.gems[candId]
 							if gemData and candId ~= curId and (curConv or not gemUtil.isConversionSupport(gemData)) and not gemUtil.conflictsWithGroup(gemData, group, gi, globalLineage) then
@@ -20507,7 +20539,11 @@ function gemUtil.runSkillOpt(p)
 									local val = gemUtil.optMetric(out, cfg.metric)
 									local delta = val - curVal
 									local pct = curVal > 0 and (delta / curVal * 100) or (val > 0 and 100 or 0)
-									if delta > 1e-6 or (curDead and val >= curVal) then
+									if only and not only[candId] then
+										if pct >= cfg.minGainPct and (not other or pct > other.pct) then
+											other = { groupIndex = groupIndex, gemIndex = gi, fromName = curGem.nameSpec or "?", gemId = candId, name = gemData.name or candId, description = gemUtil.shortDesc(gemData), pct = pct }
+										end
+									elseif delta > 1e-6 or (curDead and val >= curVal) then
 										ranked[#ranked + 1] = { gemId = candId, val = val, delta = delta, pct = pct, inst = inst }
 									end
 								end
@@ -20564,6 +20600,7 @@ function gemUtil.runSkillOpt(p)
 							return a.name < b.name
 						end)
 						local best = topList[1]
+						if other and (not best or other.pct > best.metricPct) then outside[#outside + 1] = other end
 						local accept = best ~= nil and (best.metricPct >= cfg.minGainPct or (curDead and best.metricDelta >= 0))
 						if accept then
 							group.gemList[gi] = best.inst
@@ -20658,6 +20695,7 @@ function gemUtil.runSkillOpt(p)
 		groups = groupReports,
 		swaps = allSwaps,
 		preserved = allPreserved,
+		outside = outside,
 		skipped = skipped,
 		evaluations = totalEvals,
 	}

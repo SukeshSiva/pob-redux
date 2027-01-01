@@ -102,11 +102,12 @@ export function wearable(r: Staged & { items: GearUse[] }, level: number): GearU
   });
 }
 
-export type MustHave = { name: string; base: string; slot: string; unique: boolean; by: number[]; text?: string };
+/** `weight` is the stars of the builds in `by` added up. */
+export type MustHave = { name: string; base: string; slot: string; unique: boolean; by: number[]; weight?: number; text?: string };
 /** Whether one of these items is it: a unique by name, anything else by base. */
 export const hasItem = (items: { name: string; title?: string | null; baseName?: string | null }[], m: MustHave) =>
   items.some((i) => (m.unique ? stripPobText(i.title ?? i.name).split(",")[0]!.trim() === m.name : i.baseName === m.name));
-type Geared = Staged & { id: number; items: GearUse[] };
+type Geared = Staged & { id: number; rank?: number; items: GearUse[] };
 
 const LATE = 75;
 /** What a build wears at a level. At the end that is any of its endgame versions, as guides list several budgets. */
@@ -117,19 +118,22 @@ function worn(b: Geared, level: number | null): GearUse[] {
 
 /** Items the builds with a part for this level share: uniques two of them wear, and bases a good part of them do. */
 export function mustHaves(builds: Geared[], level: number | null, least = 0.25): { of: number; items: MustHave[] } {
-  const parts = builds.map((b) => ({ id: b.id, all: b, items: worn(b, level) })).filter((p) => p.items.length);
+  const parts = builds.map((b) => ({ id: b.id, rank: b.rank ?? 1, all: b, items: worn(b, level) })).filter((p) => p.items.length);
   const found = new Map<string, MustHave>();
-  for (const { id, all, items } of parts) {
+  for (const { id, rank, all, items } of parts) {
     for (const i of items) {
       const unique = i.rarity === "UNIQUE" || i.rarity === "RELIC";
       if (/^(look for|any\b|campaign)/i.test(i.name) || (!unique && (!i.base || /Flask|Charm|Ring|Amulet|Belt|Jewel/.test(i.slot)))) continue;
       const name = unique ? i.name.split(",")[0]!.trim() : i.base;
-      const row = found.get(name) ?? { name, base: i.base, slot: i.slot.replace(/( \d+)?( Swap)?$/, ""), unique, by: [] };
+      const row = found.get(name) ?? { name, base: i.base, slot: i.slot.replace(/( \d+)?( Swap)?$/, ""), unique, by: [], weight: 0 };
       found.set(name, row);
-      if (!row.by.includes(id)) row.by.push(id);
+      if (!row.by.includes(id)) {
+        row.by.push(id);
+        row.weight! += rank;
+      }
       row.text ??= i.text ?? all.items.find((x) => x.name === i.name)?.text;
     }
   }
   const items = [...found.values()].filter((i) => (i.unique || i.by.length / parts.length >= least) && (parts.length < 2 || i.by.length > 1));
-  return { of: parts.length, items: items.sort((a, b) => b.by.length - a.by.length || Number(b.unique) - Number(a.unique) || a.name.localeCompare(b.name)) };
+  return { of: parts.length, items: items.sort((a, b) => b.weight! - a.weight! || b.by.length - a.by.length || Number(b.unique) - Number(a.unique) || a.name.localeCompare(b.name)) };
 }
