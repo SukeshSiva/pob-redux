@@ -36,6 +36,14 @@ Almost everything is in two folders, so that merging PoB Redux stays easy.
 | `sockets.ts`, `steps.ts`, `levels.ts` | Rules: support sockets, a build at a level, how builds are averaged |
 | `curate.ts`, `world.svelte.ts` | Which public guides make up the app's lists |
 | `enhance.svelte.ts`, `next.svelte.ts` | Trying changes and keeping what measures better |
+| `aims.svelte.ts`, `Goals.svelte` | Numbers to reach, and what closes the gap |
+| `journal.svelte.ts`, `History.svelte`, `diff.ts` | What changed: on the character, in a guide, in a world list |
+| `worth.svelte.ts` | What an item would do for the open build, tried one at a time |
+| `check.svelte.ts`, `ItemCheck.svelte` | The verdict on an item copied in the game |
+| `targets.ts`, `shop.ts`, `prices.svelte.ts` | Affixes to aim for, trade searches, the cheapest listing |
+| `filter.ts` | The plan's items in the loot filter |
+| `share.ts` | A watchlist as one link |
+| `NextPublisher.svelte`, `NextWindow.svelte`, `todo.ts` | The small window: the main window writes what is next, the small one shows it |
 | `sites.svelte.ts` | Websites as tabs |
 
 `plugins/build-blend/native/` is the Rust half: it reads builds, keeps the watchlist, the characters and the plan files,
@@ -44,7 +52,7 @@ interface compares, `blend.rs` averages builds, `folder.rs` follows the build fo
 
 Outside those two folders the fork touches PoB Redux in few places: `src/App.svelte` (the panels),
 `src/lib/views/TreeView.svelte` and `src/lib/tree/scene.ts` (the heatmap), `crates/pob-engine/lua/bridge.lua` (levels in
-the game's file) and `src-tauri/src/self_update.rs` (updates). Keep it that way: new things go in the hub.
+the game's file, `support_gains`, goals by resistance), `src-tauri/src/overlay_window.rs` (the small window) and `src-tauri/src/self_update.rs` (updates). Keep it that way: new things go in the hub.
 
 ## Rules that keep it working
 
@@ -53,6 +61,8 @@ the game's file) and `src-tauri/src/self_update.rs` (updates). Keep it that way:
   sends it to the game's file. Several engine calls in one `edit` still undo together.
 - Work that reads another build uses the spare engine (`Work` in `own.rs`), so the open build and its undo history are
   left alone.
+- Trying many things on the open build goes in small parts, and stops when the build changes. One long call makes the
+  next click wait.
 - Plans are never deleted: they move to `My plans/Removed`.
 - One look everywhere. A gem is always a `GemChip`, "3 of 4 builds" is always a `Share`, hover cards go through `tip`.
 - A request about one screen goes to every similar screen.
@@ -60,7 +70,8 @@ the game's file) and `src-tauri/src/self_update.rs` (updates). Keep it that way:
 ## Files it writes
 
 In the build folder: `My character/<name>.xml`, `Watchlist/*.xml` and `My plans/<character>/<project>/<version>.xml`.
-In the game's folder: `<character>.build`. Ticks, open panels and endgame picks are in the window's local storage, under
+In the game's folder: `<character>.build`. The character's earlier readings are in the app's own data folder, in
+`history-poe2.json`. Ticks, open panels, goals, prices and endgame picks are in the window's local storage, under
 keys that start with `pob-redux:hub`.
 
 ## Checks

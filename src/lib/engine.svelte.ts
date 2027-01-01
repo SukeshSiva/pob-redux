@@ -2965,6 +2965,7 @@ export const engine = {
   moveGem: (groupIndex: number, from: number, to: number) => call<Skills>("move_gem", { groupIndex, from, to }),
   gemSearch: (opts: { groupIndex?: number; query?: string; onlySupports?: boolean; validOnly?: boolean; limit?: number; sortByDps?: boolean; sortByUncut?: boolean; imbued?: boolean }) =>
     call<{ gems: GemSearchRow[]; total: number; truncated: boolean; baseDps: number | null }>("gem_search", opts),
+  supportGains: (groupIndex: number, gemIds: string[]) => call<{ gains: Record<string, number> }>("support_gains", { groupIndex, gemIds }),
   gemFacts: () => call<{ gems: Record<string, GemFact> }>("gem_facts"),
   previewItem: (text: string, slot?: string) => call<ItemPreview>("preview_item", { text, slot }),
   mentionNames: () => call<{ names: MentionName[] }>("mention_names"),

@@ -92,8 +92,10 @@ export const verdict = (score: number): Verdict => (score > 0.03 ? "better" : sc
 /** A change as a share of what was there, capped so one tiny base cannot drown out everything else. */
 export const change = (d: { from: number; to: number } | undefined): number => (!d ? 0 : d.from > 0 ? Math.max(-1, Math.min(3, d.to / d.from - 1)) : d.to > 0 ? 1 : 0);
 
+/** PoB's notes in front of a line, which can hold braces of their own. */
+const TAGS = /\{(?:[^{}]|\{[^{}]*\})*\}/g;
 /** A line's kind of affix, with its numbers taken out, so two rolls of one affix read the same. */
-export const affixKind = (line: string) => line.replace(/\{[^}]*\}/g, "").replace(/\^x[0-9a-f]{6}|\^\d/gi, "").replace(/[+-]?\(?\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?\))?/g, "#").trim();
+export const affixKind = (line: string) => line.replace(TAGS, "").replace(/\^x[0-9a-f]{6}|\^\d/gi, "").replace(/[+-]?\(?\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?\))?/g, "#").trim();
 
 export type Affix = { kind: string; line: string };
 /** The affix lines of an item in PoB's text form. */
@@ -104,8 +106,17 @@ export function affixes(text: string): Affix[] {
   return lines
     .slice(from + 1)
     .filter((l) => l && !/^(Corrupted|Mirrored|Sanctified|Rune:|Requires|--)/i.test(l))
-    .map((l) => ({ kind: affixKind(l), line: l.replace(/\{[^}]*\}/g, "") }))
+    .map((l) => ({ kind: affixKind(l), line: l.replace(TAGS, "") }))
     .filter((a) => a.kind.length > 3);
+}
+
+/** Only what the item itself rolled: not its base's own lines, and nothing a rune or enchantment put there. */
+export function rolls(text: string): Affix[] {
+  const lines = text.split(/\r?\n/);
+  const at = lines.findIndex((l) => /^\s*Implicits:/i.test(l));
+  const skip = Number(lines[at]?.match(/\d+/)?.[0] ?? 0);
+  const own = lines.slice(at + 1).filter((l) => l.trim()).slice(skip).filter((l) => !/\{(?:rune|enchant|implicit)\}|^\s*(?:\{.*\})?(?:Bonded:|Charm Slots:|Has \d+ Charm Slots?$|Used when )/i.test(l));
+  return at < 0 ? [] : affixes(["Implicits: 0", ...own].join("\n"));
 }
 
 /** Guide sites put a wish in an item's name where the author left the item open. */

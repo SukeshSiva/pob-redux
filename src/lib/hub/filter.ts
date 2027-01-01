@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { plugins } from "$lib/state/plugins.svelte";
 
 type Rule = { name: string; action: string; base_types: string[]; classes: string[]; rarity: string | null; min_item_level: number | null; look: Record<string, unknown> };
 const MINE = "My plan: ";
@@ -15,6 +16,7 @@ export function planRules(old: Rule[], uniques: string[], bases: string[], known
 
 /** Puts the plan's items at the top of the loot filter. Writing the filter for the game stays a click in its own tab. */
 export async function highlightPlan(uniques: string[], bases: string[]): Promise<number> {
+  if (!plugins.on("loot-filter")) await plugins.set("loot-filter", true);
   const { settings, items } = await call<{ settings: { rules: Rule[] }; items: string[] }>("loot_filter_get", { buildLoaded: true });
   const rules = planRules(settings.rules, uniques, bases, new Set(items));
   await call("loot_filter_set", { patch: { rules } });

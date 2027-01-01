@@ -20,8 +20,6 @@
   let ready = $state(true);
   let chosen = $state<Sort | "">("");
   let most = $state(PAGE);
-  let gain = $state.raw<{ group: number; base: number; by: Map<string, number> } | null>(null);
-  let measuring = $state(false);
 
   void bench.load();
   const my = $derived(build.info?.level ?? 1);
@@ -37,20 +35,12 @@
   // What each support would add to the skill, tried by the engine.
   $effect(() => {
     void build.rev;
+    void build.info?.generation;
     const group = target?.index;
-    if (group === undefined) return;
-    let live = true;
-    measuring = true;
-    const t = setTimeout(async () => {
-      const r = await engine.gemSearch({ groupIndex: group, onlySupports: true, validOnly: true, sortByDps: true, limit: 5000 }).catch(() => null);
-      if (!live) return;
-      measuring = false;
-      gain = r?.baseDps ? { group, base: r.baseDps, by: new Map(r.gems.flatMap((g) => (g.dpsDiff === undefined ? [] : [[g.name, g.dpsDiff]]))) } : null;
-    }, 250);
-    return () => {
-      live = false;
-      clearTimeout(t);
-    };
+    const names = weighed;
+    if (group === undefined || !names.length) return;
+    const t = setTimeout(() => void bench.weigh([{ group, names }]), 250);
+    return () => clearTimeout(t);
   });
 
   const uses = $derived(new Map<string, Pick>((supports ? (hub.skills.find((s) => target && s.name === nameOf(lead(target)))?.links ?? []) : hub.skills).map((x) => [x.name, x])));
@@ -60,9 +50,12 @@
     return supports ? k === "support" || k === "lineage" : k === bench.kind;
   };
   const pool = $derived(bench.rows.filter((r) => ofKind(r) && (!fits || fits.has(r.name))));
+  const weighed = $derived(supports && fits ? pool.map((r) => r.name) : []);
+  const gain = $derived(target ? bench.gains[target.index] : undefined);
+  const measuring = $derived(weighed.some((n) => !gain?.has(n)));
   const tags = $derived([...new Set(pool.flatMap((r) => [r.gemType, ...(r.tags ?? "").split(", ")]).filter((t): t is string => !!t && t !== "Support"))].sort());
   const levelOf = (name: string) => hub.facts[name]?.level ?? 1;
-  const pct = (name: string) => (gain && gain.group === target?.index && gain.by.has(name) ? (gain.by.get(name)! / gain.base) * 100 : null);
+  const pct = (name: string) => (!measuring && gain?.has(name) ? gain.get(name)! * 100 : null);
   const found = $derived.by(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     const by: Record<Sort, (a: GemSearchRow, b: GemSearchRow) => number> = {

@@ -1,4 +1,4 @@
-import { affixes, isWish } from "./levels";
+import { isWish, rolls } from "./levels";
 import type { GearUse } from "./types";
 
 /** One affix good builds have in a slot, with a roll to aim for. */
@@ -12,11 +12,11 @@ const middle = (list: number[]) => [...list].sort((a, b) => a - b)[Math.floor((l
 
 /** The affixes the builds share in one slot, most common first. The line is the one with the middle roll, as the best is rarely for sale. */
 export function targets(theirs: { id: number; rank: number; item: GearUse }[], mine: string): Target[] {
-  const have = new Set(affixes(mine).map((a) => a.kind));
+  const have = new Set(rolls(mine).map((a) => a.kind));
   const rows = new Map<string, { lines: { line: string; value: number | null }[]; by: Map<number, number> }>();
   for (const { id, rank, item } of theirs) {
     if (item.rarity === "UNIQUE" || item.rarity === "RELIC" || isWish(item) || !item.text) continue;
-    for (const a of affixes(item.text)) {
+    for (const a of rolls(item.text)) {
       const row: { lines: { line: string; value: number | null }[]; by: Map<number, number> } = rows.get(a.kind) ?? { lines: [], by: new Map() };
       rows.set(a.kind, row);
       row.lines.push({ line: a.line, value: number(a.line) });
@@ -38,6 +38,6 @@ export const wishItem = (base: string, lines: string[]) => ["Rarity: RARE", "New
 
 /** How many of the wanted affixes an item has. */
 export function matches(text: string, wanted: Target[]): { have: number; of: number } {
-  const own = new Set(affixes(text).map((a) => a.kind));
+  const own = new Set(rolls(text).map((a) => a.kind));
   return { have: wanted.filter((t) => own.has(t.kind)).length, of: wanted.length };
 }

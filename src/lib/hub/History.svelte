@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatDate } from "$lib/i18n/format";
+  import { formatDateTime } from "$lib/i18n/format";
   import DiffList from "./DiffList.svelte";
   import { moves, type Numbers } from "./hub.svelte";
   import { journal } from "./journal.svelte";
@@ -18,7 +18,7 @@
 
 {#each journal.entries.slice(0, most) as e (e.at)}
   <div class="entry">
-    <small>{formatDate(e.at, { dateStyle: "medium", timeStyle: "short" })}</small>
+    <small>{formatDateTime(e.at, { dateStyle: "medium", timeStyle: "short" })}</small>
     <Moves list={moved(e.stats)} most={4} none="" />
     <DiffList diff={e.diff} most={4} />
   </div>

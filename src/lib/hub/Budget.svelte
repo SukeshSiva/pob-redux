@@ -1,6 +1,6 @@
 <script lang="ts">
   import GggSignIn from "$lib/components/GggSignIn.svelte";
-  import { formatDate, formatNumber } from "$lib/i18n/format";
+  import { formatDateTime, formatNumber } from "$lib/i18n/format";
   import { gameLocale } from "$lib/state/game-locale.svelte";
   import { build } from "$lib/state/build.svelte";
   import Moves from "./Moves.svelte";
@@ -47,7 +47,7 @@
 {#each rows as r (r.name)}
   <div class={["row", { far: !fits(r.price) }]}>
     <b>{r.name}</b>
-    <span class="num">{#if !r.price}<small>No price yet</small>{:else if "none" in r.price}<small>Nobody sells one now</small>{:else}<span title={`Cheapest listing, read ${formatDate(r.price.at, { dateStyle: "medium", timeStyle: "short" })} in ${r.price.league}`}>{n(r.price.amount)} {gameLocale.base(r.price.currency)}</span>{#if r.price.exalted !== null && r.price.currency !== "exalted"} <small>about {n(r.price.exalted)} exalted</small>{/if}{/if}</span>
+    <span class="num">{#if !r.price}<small>No price yet</small>{:else if "none" in r.price}<small>Nobody sells one now</small>{:else}<span title={`Cheapest listing, read ${formatDateTime(r.price.at, { dateStyle: "medium", timeStyle: "short" })} in ${r.price.league}`}>{n(r.price.amount)} {gameLocale.base(r.price.currency)}</span>{#if r.price.exalted !== null && r.price.currency !== "exalted"} <small>about {n(r.price.exalted)} exalted</small>{/if}{/if}</span>
     <span>{#if r.worth}<Moves list={r.worth.moves} most={3} />{/if}</span>
   </div>
 {:else}<p class="dim">You have every item here, or nothing is on your endgame list yet.</p>{/each}

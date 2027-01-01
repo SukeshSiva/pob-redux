@@ -243,10 +243,27 @@
   }
   @container (max-width: 820px) {
     .list article {
-      grid-template-columns: 20px minmax(0, 1fr) 190px 96px;
+      grid-template-columns: 20px minmax(0, 1fr) 100px 190px;
+    }
+    .id {
+      grid-column: 2 / 4;
+    }
+    .acts {
+      grid-column: 4;
+      grid-row: 1;
+      justify-self: end;
     }
     .skillcell {
       grid-column: 2;
+      grid-row: 2;
+    }
+    .list .stars {
+      grid-column: 3;
+      grid-row: 2;
+    }
+    .list .nums {
+      grid-column: 4;
+      grid-row: 2;
     }
   }
   .id {

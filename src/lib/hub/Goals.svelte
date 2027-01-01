@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import Icon from "$lib/components/Icon.svelte";
   import { engine } from "$lib/engine.svelte";
   import { formatNumber } from "$lib/i18n/format";
@@ -16,10 +17,15 @@
   });
   // The advice is about the build as it was, so a change asks for it again.
   let seen = "";
+  let again: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
     const now = `${build.info?.generation}:${build.rev}`;
-    if (goals.open && seen && seen !== now) void goals.close(goals.open);
+    const stale = seen && seen !== now;
     seen = now;
+    if (!stale || !untrack(() => goals.open)) return;
+    goals.drop();
+    again = setTimeout(() => goals.open && void goals.close(goals.open), 600);
+    return () => clearTimeout(again);
   });
   const use = (c: Closer) => (c.node ? hub.takePath(`Took ${c.text}`, c.node.path) : hub.edit(`Tried on ${stripPobText(c.item!.name)}`, () => engine.equipItemRaw(c.item!.text, c.item!.slot)));
 </script>

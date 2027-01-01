@@ -22,7 +22,10 @@
     void build.rev;
     void build.info?.generation;
     if (!hub.watch || bench.gems !== "builds") return;
-    const own = [...new Set(active.flatMap((s) => groupOf(s.name)?.index ?? []))];
+    const own = [...active, ...spirit].flatMap((s) => {
+      const g = groupOf(s.name);
+      return g ? [{ group: g.index, names: s.links.map((l) => l.name).filter((n) => !g.names.includes(n)) }] : [];
+    });
     const t = setTimeout(() => void bench.weigh(own), 300);
     return () => clearTimeout(t);
   });

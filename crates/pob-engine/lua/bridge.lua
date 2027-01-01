@@ -3693,6 +3693,8 @@ local function findPowerStat(stat)
 		for _, s in ipairs(data.powerStatList) do
 			if s.stat == stat then return s end
 		end
+		-- PoB ranks nothing by these, but they read like any other output.
+		if type(stat) == "string" and stat:match("^%a+Resist$") then return { stat = stat, label = stat } end
 	end
 	return data.powerStatList[1]
 end
@@ -7154,6 +7156,38 @@ function gemUtil.strongestSkill(indices)
 	end
 	build.mainSocketGroup, GlobalCache.cachedData.CALCULATOR = mainGroup, cache
 	return best
+end
+
+-- What each of these supports adds to the damage of the skill it would go into, main skill or not, as a share of it.
+M.support_gains = function(p)
+	ensureBuild()
+	local groupIndex = tonumber(p and p.groupIndex)
+	local group = requireGroup(groupIndex)
+	local calcFunc = build.calcsTab:GetMiscCalculator(build)
+	local mainGroup, cache = build.mainSocketGroup, GlobalCache.cachedData.CALCULATOR
+	local gemList, slot, gains = group.gemList, #group.gemList + 1, {}
+	build.mainSocketGroup = groupIndex
+	local ok, err = pcall(function()
+		local base = gemUtil.mainSkillDamage(calcFunc)
+		if base <= 0 then return end
+		for _, gemId in ipairs(p.gemIds or {}) do
+			local gemData = data.gems[gemId]
+			if gemData then
+				gemList[slot] = {
+					level = build.skillsTab:ProcessGemLevel(gemData), quality = build.skillsTab.defaultGemQuality or 0, count = 1,
+					enabled = true, enableGlobal1 = true, enableGlobal2 = true,
+					gemId = gemData.id, nameSpec = gemData.name, skillId = gemData.grantedEffectId, gemData = gemData,
+				}
+				local done, damage = pcall(gemUtil.mainSkillDamage, calcFunc)
+				gemList[slot] = nil
+				if done then gains[gemId] = num(damage / base - 1) end
+			end
+		end
+	end)
+	gemList[slot] = nil
+	build.mainSocketGroup, GlobalCache.cachedData.CALCULATOR = mainGroup, cache
+	if not ok then error(err, 0) end
+	return { gains = gains }
 end
 
 -- What a group's skill deals on each of its stat sets and parts; the build keeps its own choices.

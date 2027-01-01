@@ -54,20 +54,24 @@ class Bench {
     return found;
   }
 
-  /** What each support would add to a skill of yours, as a share of its damage, by group. */
+  /** What a support would add to the skill of yours it goes into, as a share of that skill's damage, by group. */
   gains = $state.raw<Record<number, ReadonlyMap<string, number>>>({});
   private gainsFor = "";
-  /** Tries every support on these skills, one skill after the other. A newer build starts it over. */
-  async weigh(groups: number[]) {
+  private weighing = 0;
+  /** Tries these supports on these skills, a few at a time so the build never waits long. A newer list takes over. */
+  async weigh(list: { group: number; names: string[] }[]) {
+    const seq = ++this.weighing;
     const now = `${build.info?.generation}:${build.rev}`;
     if (this.gainsFor !== now) this.gains = {};
     this.gainsFor = now;
-    for (const group of groups) {
-      if (this.gains[group]) continue;
-      const r = await engine.gemSearch({ groupIndex: group, onlySupports: true, validOnly: true, sortByDps: true, limit: 5000 }).catch(() => null);
-      if (this.gainsFor !== now) return;
-      const base = r?.baseDps;
-      this.gains = { ...this.gains, [group]: new Map(base ? r.gems.flatMap((g) => (g.dpsDiff === undefined ? [] : [[g.name, g.dpsDiff / base] as const])) : []) };
+    for (const { group, names } of list) {
+      const left = names.filter((n) => hub.facts[n] && !this.gains[group]?.has(n));
+      for (let i = 0; i < left.length; i += 8) {
+        const part = left.slice(i, i + 8);
+        const r = await engine.supportGains(group, part.map((n) => hub.facts[n]!.gemId)).catch(() => null);
+        if (seq !== this.weighing) return;
+        this.gains = { ...this.gains, [group]: new Map([...(this.gains[group] ?? []), ...part.map((n) => [n, r?.gains[hub.facts[n]!.gemId] ?? 0] as const)]) };
+      }
     }
   }
 

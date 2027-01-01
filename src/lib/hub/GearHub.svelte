@@ -65,7 +65,7 @@
     try {
       const worn = mine.filter((i) => i.baseName && i.rarity !== "UNIQUE").map((i) => i.baseName!);
       const count = await highlightPlan(aimed.filter((m) => m.unique).map((m) => m.base), [...worn, ...aimed.filter((m) => !m.unique).map((m) => m.base), ...gear.rows.map((r) => r.base)]);
-      build.say(count ? `${count} item types of your plan now stand out in the loot filter. Press Save there to put it in the game.` : "Nothing in this plan is an item the loot filter knows.");
+      build.say(count ? `${count} item types of your plan now stand out in the loot filter. Press Save to game to use it.` : "Nothing in this plan is an item the loot filter knows.");
       goTo("loot-filter");
     } catch (e) {
       hub.problems = [`Loot filter: ${message(e)}`];
@@ -146,6 +146,11 @@
     margin: 0 0 8px;
     padding: 0;
     list-style: none;
+  }
+  .aims li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
   .aims label {
     display: inline-flex;

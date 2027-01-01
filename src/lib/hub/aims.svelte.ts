@@ -63,7 +63,14 @@ class Goals {
     this.now = Object.fromEntries(GOALS.map((g) => [g.stat, Number(r.stats[g.stat] ?? 0) || (g.stat === "CombinedDPS" ? minion : 0)]));
   }
 
+  /** The build changed: what is being tried no longer counts. */
+  drop() {
+    this.seq++;
+    this.busy = true;
+  }
   async show(stat: string | null) {
+    this.seq++;
+    this.busy = false;
     this.open = stat;
     this.closers = [];
     if (stat) await this.close(stat);
@@ -78,8 +85,12 @@ class Goals {
       const found: Closer[] = [];
       if (nodes) {
         const paths = nearby(nodes, taken, 4);
-        const gains = new Map((await hub.statGains(stat, paths)).map((g) => [g.id, g.value ?? 0]));
-        if (seq !== this.seq) return;
+        const gains = new Map<number, number>();
+        // In small parts, so a click on the build never waits for more than one of them.
+        for (let i = 0; i < paths.length; i += 30) {
+          for (const g of await hub.statGains(stat, paths.slice(i, i + 30))) gains.set(g.id, g.value ?? 0);
+          if (seq !== this.seq) return;
+        }
         const best = paths
           .map((path) => ({ path, id: path.at(-1)!, adds: stat === "EffectiveMovementSpeedMod" ? (gains.get(path.at(-1)!) ?? 0) * 100 : (gains.get(path.at(-1)!) ?? 0) }))
           .filter((p) => p.adds > 0.01)

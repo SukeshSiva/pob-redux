@@ -52,7 +52,7 @@ The user's own expectations, and how the app stands against each.
 | Clear at a glance, bare bones first | Five tabs, three panels: guides, in game now, my build. Extra tools behind More |
 | Colour and pictures before text | Heat colours, green for what you have, violet for what the app added |
 | My build in the middle, others to compare with | My build column on every tab, "Where I am" on the tree |
-| Tell me what to do next | Up next on Overview, best passives on the tree, blue suggestions, Must have |
+| Tell me what to do next | Up next and Goals on Overview, best passives on the tree, blue suggestions, Must have, and a small window over the game |
 | Same steps for every build | Acts, every 5 or 10 levels, or maps, on Tree, Skills and Items |
 | Everything editable, undo without limit | Passives, gems, spirit and gear, one undo for all of it |
 | Mine kept apart from what the app suggests | Yours, From the app and Top picks, each with its own colour on every tab |
@@ -107,31 +107,57 @@ The user's own expectations, and how the app stands against each.
 - [x] Compare plan versions side by side
 - [x] Show how current the game data is
 
-## 3. Next
+## 3. Done in 1.2.0
+
+- [x] Measured gain for support gems and uniques, not only passives. A support is measured on the skill it goes into
+- [x] Gear targets per slot from the watchlist: the affixes good builds share, with a trade search for the ticked ones
+- [x] What the author changed, after a refresh of a watchlist build
+- [x] Goals: cap resistances, reach a life total or any of ten numbers, and see which passives and items close the gap
+- [x] History of your character: what changed between readings, in numbers, gear, gems and passives
+- [x] Two builds on one tree, each in its own colour, white where they agree
+- [x] What changed in a world list since it was last read
+- [x] Loot filter tuned to the open plan: one button highlights its uniques and bases, and leaves your own rules alone
+- [x] Small always-on-top window with the next step and the verdict on the last item you copied
+- [x] Item check from the clipboard: better or worse, why, and how many of the wanted affixes it has
+- [x] Share a watchlist as one link, with names and stars
+- [x] Budget view: what the items you lack sell for and what each does for you. Prices are live listings from the
+  official trade site. poe.ninja asks apps to serve its price data from a server of their own, which we don't have
+
+Done earlier:
 
 - [x] Pick another stage of a Mobalytics guide already on the list (levelling, early maps, endgame)
-- [ ] Measured gain for support gems and uniques, not only passives
-- [ ] Gear targets per slot from the watchlist: the affixes good builds share, with a trade search
 - [x] Refresh watchlist builds from their links
-- [ ] Show what the author changed on a refresh
-- [ ] Goals: cap resistances, reach a life total, and see what closes the gap
-- [ ] History of your character: what changed between syncs
-
-Suggested from what you asked for so far:
-
 - [x] Every Must have you lack has a Trade button that opens the search for it
 - [x] Gem reminder: which uncut gems to keep because your watchlist uses them within the next 5 levels
-- [ ] Two builds side by side on one tree, each in its own colour
-- [ ] What changed since last week in a world list
 - [x] How close you are: passives, skills and gear against most of your watchlist, at your level
 
-## 4. Later
+## 4. Asked for, built, and missing from this list until now
 
-- [ ] Loot filter tuned to the open plan
-- [ ] Small always-on-top window with only the next step
-- [ ] Item check from the clipboard against the plan
-- [ ] Share a watchlist as one link
-- [ ] Budget view with prices from poe.ninja's open economy API
+Found by reading every request again on 1 January 2027.
+
+- [x] One ticked build shows as itself, green and red against yours; the heatmap starts at two
+- [x] A click on a passive takes it, the next click gives it back, and the view stays where it was
+- [x] "Where I am" switches on at once
+- [x] Ratings run from 1 to 5 stars and every build starts at 1
+- [x] "Which builds use this" on everything that is counted: hover the number
+- [x] Damage and toughness on every build you watch, worked out the same way for all of them
+- [x] Hover any gem for its details, with the level and the uncut gem it needs
+- [x] Sort gems and uniques: by what they do for you, by use, by level, by name
+- [x] Start a build from scratch, from a file or from a code, without signing in
+- [x] Bare bones first: five tabs, everything else behind More
+- [x] Light on the PC: other builds are read on a spare engine, and trying things happens in slices, so a click never
+  waits behind them
+- [x] Take in a new PoB Redux with one command, kept only if the checks pass, with an undo. 0.9.81 is in
+- [x] What was borrowed from whom, in this file
+- [x] A guide for contributors, in [README.md](README.md)
+
+## 5. Only play can prove
+
+Built and tested outside the game. These need a look while playing:
+
+- Whether the game picks up a changed build file while it runs, or only when the Build Planner is opened again
+- The small window over the game. The game has to run windowed or borderless for it to be seen
+- The loot filter in the game after Save to game
 
 ## Not planned
 

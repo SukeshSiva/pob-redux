@@ -30,7 +30,7 @@
 
 <style>
   .check {
-    margin-top: 14px;
+    margin: 14px 0;
     padding: 10px 12px;
     border: 1px solid var(--line-1);
     border-radius: var(--r-2);

@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { differences, pairShare, taste, trends } from "./diff";
 import { nearby } from "./goals";
 import { entries } from "./journal";
+import { rolls } from "./levels";
 import { readShared, shareLink } from "./share";
 import { matches, targets, wishItem } from "./targets";
 import { todos } from "./todo";
@@ -54,6 +55,10 @@ describe("a watchlist as a link", () => {
 });
 
 describe("gear targets", () => {
+  test("only what an item rolled counts, not its base, runes or notes", () => {
+    const text = 'Rarity: RARE\nX\nHoly Longsword\nImplicits: 2\n{enchant}{rune}{stats:{"a_+%":38}}38% increased Physical Damage\nPurifies on Killing Blow\n{desecrated}Adds 46 to 62 Fire Damage\n{rune}Bonded: +20 to Spirit\n{stats:{"b":1}}+4 to Level of all Melee Skills';
+    expect(rolls(text).map((a) => a.line)).toEqual(["Adds 46 to 62 Fire Damage", "+4 to Level of all Melee Skills"]);
+  });
   const rare = (life: number, more = "") => item("Gloves", "Grip", "RARE", `Rarity: RARE\nGrip\nGloves\nImplicits: 0\n+${life} to maximum Life\n${more}`);
   const found = targets([{ id: 1, rank: 1, item: rare(50, "10% increased Attack Speed") }, { id: 2, rank: 3, item: rare(90) }, { id: 3, rank: 1, item: rare(70) }], "Rarity: RARE\nX\nGloves\nImplicits: 0\n12% increased Attack Speed");
   test("are the shared affixes at a middle roll", () => {

@@ -194,6 +194,10 @@ fn a_sync_leaves_the_open_plan_as_it_was_and_plans_are_never_replaced() {
     let life = command(&host, "stat_gain", json!({ "stat": "Life", "paths": [path[..1]] }));
     assert_eq!((life.as_array().unwrap().len(), &life[0]["id"]), (1, &json!(path[0])));
 
+    // PoB has no ranking by resistance, but a goal can be one.
+    let fire = command(&host, "stat_gain", json!({ "stat": "FireResist", "paths": [path[..1]] }));
+    assert_eq!(fire[0]["value"].as_f64(), Some(0.0));
+
     let planner = json!({ "name": "Stage", "ascendancy": "Ranger1", "passives": [], "skills": [], "inventory_slots": [] }).to_string();
     let state = command(&host, "add", json!({ "planner": planner, "label": "Guide", "source": "guide" }));
     assert_eq!((&state["refs"][0]["label"], &state["refs"][0]["className"]), (&json!("Guide"), &json!("Ranger")));
@@ -212,6 +216,34 @@ fn a_sync_leaves_the_open_plan_as_it_was_and_plans_are_never_replaced() {
     assert_eq!(command(&host, "plan_stats", json!({ "builds": builds })), measured);
     let opened = call(&host, "load_build_file", json!({ "path": made["path"] }));
     assert_eq!((&opened["level"], &opened["className"]), (&json!(12), &json!("Ranger")));
+    let _ = std::fs::remove_dir_all(&host.dir);
+}
+
+#[test]
+fn a_support_is_measured_on_the_skill_it_goes_into() {
+    let Some(host) = boot("support") else { return };
+    call(&host, "new_build", json!({ "name": "Mine" }));
+    let add = |name: &str| {
+        let group = call(&host, "add_socket_group", json!({}))["groupIndex"].clone();
+        call(&host, "add_gem", json!({ "groupIndex": group, "nameSpec": name }));
+        group
+    };
+    let (main, other) = (add("Lightning Arrow"), add("Fireball"));
+    call(&host, "set_main_skill", json!({ "index": main }));
+    let damage = || call(&host, "power_stat_values", json!({ "stats": ["CombinedDPS"] }))["values"]["CombinedDPS"].as_f64().unwrap();
+    let before = (damage(), call(&host, "get_skills", json!({})));
+
+    let found = call(&host, "gem_search", json!({ "groupIndex": other, "onlySupports": true, "validOnly": true, "limit": 60 }))["gems"].clone();
+    let ids: Vec<&str> = found.as_array().unwrap().iter().filter_map(|g| g["gemId"].as_str()).collect();
+    let gains = call(&host, "support_gains", json!({ "groupIndex": other, "gemIds": ids }))["gains"].clone();
+    assert_eq!((damage(), call(&host, "get_skills", json!({}))), before);
+
+    let (best, gain) = gains.as_object().unwrap().iter().map(|(id, g)| (id, g.as_f64().unwrap())).max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+    assert!(gain > 0.0);
+    call(&host, "set_main_skill", json!({ "index": other }));
+    let bare = damage();
+    call(&host, "add_gem", json!({ "groupIndex": other, "gemId": best }));
+    assert!((damage() / bare - 1.0 - gain).abs() < 0.001, "{best}: promised {gain}, got {}", damage() / bare - 1.0);
     let _ = std::fs::remove_dir_all(&host.dir);
 }
 

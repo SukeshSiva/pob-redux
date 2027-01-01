@@ -48,7 +48,7 @@
     void build.rev;
     void build.info?.generation;
     if (sort !== "gain") return;
-    const list = rows.filter((r) => r.type !== "Jewel" && (!ready || need(r) <= my)).slice(0, 250);
+    const list = rows.filter((r) => r.type !== "Jewel" && (!ready || need(r) <= my));
     const t = setTimeout(() => worth.want(list.map((r) => ({ name: short(r), slot: bench.slot || undefined, text: async () => (await engine.itemDbRaw("unique", r.name)).raw }))), 250);
     return () => clearTimeout(t);
   });
