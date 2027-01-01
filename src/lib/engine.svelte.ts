@@ -681,6 +681,12 @@ export interface TradeLive {
   unpriced: boolean;
   queryId: string | null;
   equipSlot: string | null;
+  /** The trade site still refused the search at its smallest size. */
+  refusal: "complex" | null;
+  /** The search went out with only its most useful weighted stats. */
+  trimmed: { used: number; total: number } | null;
+  /** The trade site said that a sign-in raises its size limit, as it does for a signed-out search. */
+  signInHelps: boolean;
 }
 
 export type TradeSort = "StatValue" | "StatValuePrice" | "Price" | "Weight";
@@ -2345,6 +2351,22 @@ export interface AppOptions {
   defaultGemQuality: number;
   defaultCharLevel: number;
   defaultItemAffixQuality: number;
+  campaignRewards: string | null;
+}
+
+export interface CampaignReward {
+  id: number;
+  name: string;
+  stats: string[];
+  source: string[];
+  options: { effect: number; name: string | null; stats: string[] }[];
+  taken: boolean;
+  effect: number | null;
+}
+
+export interface CampaignRewards {
+  rewards: CampaignReward[];
+  taken: string;
 }
 
 export interface GameBuildImportResult {
@@ -2639,6 +2661,8 @@ export type BuySimilarTarget = { itemId: number } | { slot: string; side: "mine"
 
 export interface BuySimilarInfo {
   name: string;
+  /** The build's slot a found item is weighed in; null when no slot takes it. */
+  compareSlot: string | null;
   unique: boolean;
   category: string;
   baseName: string | null;
@@ -3077,7 +3101,7 @@ export const engine = {
   /** `state` is the search as the trade site's links hold it. */
   tradeSearchResult: () => call<{ query: string; state: string }>("trade_search_result"),
   /** `query` runs a generated search; `url` prices a pasted trade link. */
-  tradeResultsStart: (p: TradeTarget & { query?: string; url?: string; league: string; realm?: string; pages?: number; sort?: TradeSort; statWeights?: TradeWeight[] }) =>
+  tradeResultsStart: (p: TradeTarget & { query?: string; url?: string; fullSize?: boolean; similar?: boolean; league: string; realm?: string; pages?: number; sort?: TradeSort; statWeights?: TradeWeight[] }) =>
     call<TradeLive>("trade_results_start", p),
   tradeResultsReply: (p: { id: number; status: number; body: string }) => call<TradeLive>("trade_results_reply", p),
   /** A row's listings again, weighed against the build as it is now. */
@@ -3169,6 +3193,8 @@ export const engine = {
   partySetExport: (enabled: boolean) => call<PartyState>("party_set_export", { enabled }),
   getAppOptions: () => call<{ options: AppOptions }>("get_app_options"),
   setAppOptions: (options: Partial<AppOptions>) => call<{ options: AppOptions }>("set_app_options", options),
+  getCampaignRewards: () => call<CampaignRewards>("get_campaign_rewards"),
+  setCampaignRewards: (taken: string) => call<CampaignRewards>("set_campaign_rewards", { taken }),
   getCustomMods: () => call<{ blocks: CustomModBlock[] }>("get_custom_mods"),
   setCustomModBlock: (index: number, patch: { title?: string; enabled?: boolean; text?: string }) =>
     call<{ blocks: CustomModBlock[] }>("set_custom_mod_block", { index, ...patch }),

@@ -1004,6 +1004,15 @@ M.new_build = function(p)
 	if classId ~= nil or ascendClassId ~= nil or secondaryId ~= nil then
 		M.select_class({ classId = classId, ascendClassId = ascendClassId, secondaryAscendClassId = secondaryId, resetTree = true })
 	end
+	if not p.withoutRewards and M._rewards.start(build.spec) then
+		build.spec:ResetUndo()
+		local unsaved = build.unsaved
+		refresh()
+		if not unsaved then
+			build:ResetModFlags()
+			frame()
+		end
+	end
 	if p.level ~= nil then
 		local lvl = tonumber(p.level)
 		if lvl then
@@ -1351,7 +1360,8 @@ end
 
 function M._overview.state()
 	local state = build.__reduxOverview
-	if not state then
+	-- PoB reuses the build table across loads; Build:Init gives each load a new xmlSectionList.
+	if not state or build.__reduxOverviewIn ~= build.xmlSectionList then
 		state = {}
 		for _, node in ipairs(build.xmlSectionList or {}) do
 			if type(node) == "table" and node.elem == "OverviewStats" then
@@ -1365,7 +1375,7 @@ function M._overview.state()
 				end
 			end
 		end
-		build.__reduxOverview = state
+		build.__reduxOverview, build.__reduxOverviewIn = state, build.xmlSectionList
 	end
 	if build.savers then
 		build.savers.OverviewStats = next(state) and {
@@ -1496,11 +1506,19 @@ M._enemy = {
 	-- The pick is not stored: the boss is whichever one the config inputs still describe, so a hand edit drops it.
 	matched = function(input)
 		local self = M._enemy
+		local picked = false
+		for _, var in ipairs(self.inputs) do picked = picked or input[var] ~= nil end
+		if not picked then return end
+		-- PoB saves no input that equals its default, so a reopened build misses those.
+		local function shown(var)
+			if input[var] ~= nil then return input[var] end
+			return build.configTab:GetDefaultState(var)
+		end
 		for _, b in ipairs(self.library().list) do
-			local same = input.enemyIsBoss == self.tier(b)
+			local same = shown("enemyIsBoss") == self.tier(b)
 			if same then
 				for var, value in pairs(self.defences(b)) do
-					if input[var] ~= value then same = false break end
+					if shown(var) ~= value then same = false break end
 				end
 			end
 			if same then return b end
@@ -1652,7 +1670,7 @@ end
 
 function M._health.state()
 	local state = build.__reduxIgnored
-	if not state then
+	if not state or build.__reduxIgnoredIn ~= build.xmlSectionList then
 		state = {}
 		for _, node in ipairs(build.xmlSectionList or {}) do
 			if type(node) == "table" and node.elem == "IgnoredFindings" then
@@ -1662,7 +1680,7 @@ function M._health.state()
 				end
 			end
 		end
-		build.__reduxIgnored = state
+		build.__reduxIgnored, build.__reduxIgnoredIn = state, build.xmlSectionList
 	end
 	if build.savers then build.savers.IgnoredFindings = next(state) and M._health.saver(state) or nil end
 	return state
@@ -1737,11 +1755,14 @@ function M._path.load()
 end
 
 function M._path.levelFor(used, shared)
+	local acts = IS_POE2 and build.acts or POE1_ACTS
+	local extra = not IS_POE2 and build.calcsTab.mainOutput and build.calcsTab.mainOutput.ExtraPoints or 0
 	local act, level = 0, 1
 	repeat
 		act = act + 1
-		level = math.min(math.max(used + 1 - build.acts[act].questPoints - shared, build.acts[act].level), 100)
-	until act == build.maxActs or level <= build.acts[act + 1].level
+		local gained = acts[act].questPoints + (act > 2 and extra or 0)
+		level = math.min(math.max(used + 1 - gained - shared, acts[act].level), 100)
+	until act == #acts or level <= acts[act + 1].level
 	return level
 end
 
@@ -3565,6 +3586,7 @@ M.import_tree_url = function(p)
 	if not p or type(p.url) ~= "string" or p.url == "" then error("params.url is required", 0) end
 	local err = build.spec:DecodeURL(p.url)
 	if err then error(err, 0) end
+	build.spec:BuildAllDependsAndPaths()
 	build.spec:AddUndoState()
 	refresh()
 	return M.get_tree_state()
@@ -4534,6 +4556,7 @@ end
 M.tree_undo = function()
 	ensureBuild()
 	build.spec:Undo()
+	M._path.keep()
 	refresh()
 	return M.get_tree_state()
 end
@@ -4541,6 +4564,7 @@ end
 M.tree_redo = function()
 	ensureBuild()
 	build.spec:Redo()
+	M._path.keep()
 	refresh()
 	return M.get_tree_state()
 end
@@ -5133,10 +5157,13 @@ function setUtil.apply(ops)
 	for _, t in ipairs(left) do
 		if not t.spec and t.from then
 			t.spec = tt:CopyTree(t.from.index, t.title)
+			t.spec:ResetUndo()
 		elseif not t.spec then
 			t.spec = new("PassiveSpec"):PassiveSpec(build, build.spec.treeVersion)
 			t.spec:SelectClass(build.spec.curClassId)
 			t.spec:SelectAscendClass(build.spec.curAscendClassId)
+			M._rewards.start(t.spec)
+			t.spec:ResetUndo()
 			table.insert(tt.specList, t.spec)
 		end
 		if t.title ~= (t.spec.title or "Default") then t.spec.title = t.title end
@@ -5482,6 +5509,16 @@ function itemUtil.strictSlot(item, requested)
 	return fits[1]
 end
 
+-- PoB marks unallocated sockets inactive only when it draws the slots.
+function itemUtil.firstSlot(item)
+	for _, slot in ipairs(build.itemsTab.orderedSlots) do
+		if not slot.inactive and (not slot.nodeId or build.spec.allocNodes[slot.nodeId])
+			and build.itemsTab:IsItemValidForSlot(item, slot.slotName) then
+			return slot
+		end
+	end
+end
+
 M.equip_item_raw = function(p)
 	ensureBuild(p)
 	if not p or type(p.text) ~= "string" then error("params.text (raw item text) is required", 0) end
@@ -5504,12 +5541,11 @@ M.equip_item_raw = function(p)
 		error(item.name .. " does not fit " .. slotName, 0)
 	end
 	if not slotName then
-		for _, slot in ipairs(build.itemsTab.orderedSlots) do
-			if not slot.inactive and build.itemsTab:IsItemValidForSlot(item, slot.slotName) then
-				slotName = slot.slotName
-				break
-			end
+		local slot = itemUtil.firstSlot(item)
+		if not slot and item.type == "Jewel" then
+			error(string.format("No open slot fits %s; allocate a jewel socket first.", item.name), 0)
 		end
+		slotName = slot and slot.slotName
 	end
 	if not slotName or not build.itemsTab.slots[slotName] then
 		error("no compatible slot found for this item; pass params.slot", 0)
@@ -5517,6 +5553,7 @@ M.equip_item_raw = function(p)
 	local held = build.itemsTab.items[build.itemsTab.slots[slotName].selItemId or 0]
 	build.itemsTab:AddItem(item, true)
 	itemUtil.fillSlot(build.itemsTab.slots[slotName], item.id)
+	build.itemsTab:PopulateSlots()
 	build.itemsTab:AddUndoState()
 	refresh()
 	gemUtil.dropUnusableSets(true)
@@ -5559,6 +5596,7 @@ M.equip_item = function(p)
 		error(string.format("%s is not allocated, so a jewel there would do nothing. Allocate node %d first.", slot.slotName, slot.nodeId), 0)
 	end
 	itemUtil.fillSlot(slot, id)
+	build.itemsTab:PopulateSlots()
 	if IS_POE2 and id ~= 0 then itemUtil.squireRelease(id) end
 	build.itemsTab:AddUndoState()
 	refresh()
@@ -5592,6 +5630,7 @@ M.move_item = function(p)
 			itemUtil.fillSlot(from, back)
 		end
 	end
+	tab:PopulateSlots()
 	tab:AddUndoState()
 	refresh()
 	gemUtil.dropUnusableSets(true)
@@ -5830,7 +5869,13 @@ M.set_squire_item = function(p)
 			if id ~= 0 and entry.selItemId == id then entry.selItemId = 0 end
 		end
 		set[itemUtil.squireKey(set, slotName)].selItemId = id
-		if set.id == build.itemsTab.activeItemSetId then build.itemsTab:SetActiveItemSet(set.id) end
+		if set.id == build.itemsTab.activeItemSetId then
+			for _, name in ipairs(itemUtil.SQUIRE_SLOTS) do
+				local key = itemUtil.squireKey(set, name)
+				itemUtil.fillSlot(build.itemsTab.slots[key], set[key].selItemId)
+			end
+			build.itemsTab:PopulateSlots()
+		end
 		build.itemsTab:AddUndoState()
 	end
 	refresh()
@@ -7076,6 +7121,41 @@ M.gem_tooltip = function(p)
 	return out
 end
 
+-- What the main skill deals as the build is set up now, and whether that is per hit rather than per second.
+function gemUtil.mainSkillDamage(calcFunc)
+	-- PoB's cache key leaves out the choice, so each one needs an empty cache.
+	GlobalCache.cachedData.CALCULATOR = {}
+	-- No fast options: they keep the main skill's weapon set, which this group may not use.
+	local output = withoutFullDPS(calcFunc, nil, false, nil, true)
+	local skill = itemUtil.calculatedSkill(output)
+	local shown = output.Minion and skill and skill.minion and skill.minion.mainSkill or skill
+	return num(gemUtil.dpsOf(output, "CombinedDPS")) or 0, shown and shown.skillData and shown.skillData.showAverage and true or false
+end
+
+-- The group and skill that deal the most among `indices`, or nil when none deals damage.
+function gemUtil.strongestSkill(indices)
+	local calcFunc = build.calcsTab:GetMiscCalculator(build)
+	local list = build.skillsTab.socketGroupList
+	local mainGroup, cache = build.mainSocketGroup, GlobalCache.cachedData.CALCULATOR
+	local best
+	for _, index in ipairs(indices) do
+		local group = list[index]
+		local picked = group.mainActiveSkill
+		build.mainSocketGroup = index
+		for active = 1, #(group.displaySkillList or {}) do
+			group.mainActiveSkill = active
+			local ok, damage, perHit = pcall(gemUtil.mainSkillDamage, calcFunc)
+			-- Damage per hit does not compare with DPS, so it only wins when no skill has DPS.
+			if ok and damage > 0 and (not best or (best.perHit and not perHit) or (best.perHit == perHit and damage > best.damage)) then
+				best = { group = index, active = active, damage = damage, perHit = perHit }
+			end
+		end
+		group.mainActiveSkill = picked
+	end
+	build.mainSocketGroup, GlobalCache.cachedData.CALCULATOR = mainGroup, cache
+	return best
+end
+
 -- What a group's skill deals on each of its stat sets and parts; the build keeps its own choices.
 M.skill_choice_damage = function(p)
 	ensureBuild()
@@ -7090,17 +7170,8 @@ M.skill_choice_damage = function(p)
 	local calcFunc = build.calcsTab:GetMiscCalculator(build)
 	local mainGroup, cache, pickedSet, pickedPart = build.mainSocketGroup, GlobalCache.cachedData.CALCULATOR, src.statSet, src.skillPart
 	local function measure(index)
-		-- PoB's cache key leaves out the choice, so each one needs an empty cache.
-		GlobalCache.cachedData.CALCULATOR = {}
-		-- No fast options: they keep the main skill's weapon set, which this group may not use.
-		local output = withoutFullDPS(calcFunc, nil, false, nil, true)
-		local skill = itemUtil.calculatedSkill(output)
-		local shown = output.Minion and skill and skill.minion and skill.minion.mainSkill or skill
-		return {
-			index = index,
-			damage = num(gemUtil.dpsOf(output, "CombinedDPS")) or 0,
-			perHit = shown and shown.skillData and shown.skillData.showAverage and true or false,
-		}
+		local damage, perHit = gemUtil.mainSkillDamage(calcFunc)
+		return { index = index, damage = damage, perHit = perHit }
 	end
 	build.mainSocketGroup = groupIndex
 	local ok, err = pcall(function()
@@ -9001,13 +9072,10 @@ function itemUtil.equipFirstValid(item, slotName, strict)
 		itemUtil.fillSlot(slot, item.id)
 		return slotName
 	end
-	for _, slot in ipairs(build.itemsTab.orderedSlots) do
-		if not slot.inactive and build.itemsTab:IsItemValidForSlot(item, slot.slotName) then
-			itemUtil.fillSlot(slot, item.id)
-			return slot.slotName
-		end
-	end
-	return nil
+	local slot = itemUtil.firstSlot(item)
+	if not slot then return nil end
+	itemUtil.fillSlot(slot, item.id)
+	return slot.slotName
 end
 
 function itemUtil.newCraftedItem(p)
@@ -11521,6 +11589,54 @@ M.trade_rates = function(p)
 	return { rates = next(rates) and rates or null, notice = opt(tq.controls.pbNotice.label) }
 end
 
+function itemUtil.weightGroup(body)
+	local search = type(body) == "string" and dkjson.decode(body)
+	for _, group in ipairs(type(search) == "table" and type(search.query) == "table" and search.query.stats or {}) do
+		if (group.type == "weight" or group.type == "weight2") and group.filters then return group, search end
+	end
+end
+
+-- PoB lists the weighted stats most useful first, so a search over the site's size limit loses its last ones.
+function itemUtil.liveTrim(live, body)
+	local limit = itemUtil.liveLimit
+	local group, search = itemUtil.weightGroup(limit and body)
+	if not group or #group.filters <= limit.weights then return body end
+	live.row.trimmed = { used = limit.weights, total = #group.filters }
+	local kept = array({})
+	for i = 1, limit.weights do kept[i] = group.filters[i] end
+	group.filters = kept
+	-- PoB's minimum is a share of the sum over every stat, which the kept ones cannot reach.
+	group.value = nil
+	return dkjson.encode(search)
+end
+
+-- A trimmed search has no minimum for PoB to adjust, so its first answer, best sums first, is the one to use.
+function itemUtil.liveSettle(live, body)
+	local response = dkjson.decode(body)
+	if type(response) ~= "table" or type(response.result) ~= "table" then return body end
+	if #response.result == 0 then
+		live.row.done, live.row.err = true, "No Matching Results Found"
+		return nil
+	end
+	response.total = math.max(live.requests.maxFetchPerSearch + 1, math.min(9999, tonumber(response.total) or 0))
+	return dkjson.encode(response)
+end
+
+-- True when the refused search goes out again with fewer weighted stats.
+function itemUtil.liveRefused(live, request, body)
+	local signIn = body:find("Logging in will increase this limit", 1, true) ~= nil
+	live.row.signIn = signIn
+	local group = itemUtil.weightGroup(request.sent)
+	local size = group and #group.filters or 0
+	if size <= 2 then
+		live.row.refusal = "complex"
+		return false
+	end
+	itemUtil.liveLimit = { weights = size <= 4 and size - 1 or math.floor(size / 2), signIn = signIn }
+	table.insert(live.requests.requestQueue.search, 1, request)
+	return true
+end
+
 -- Live results: PoB's TradeQuery queues its searches, and the host sends each one with the user's sign-in.
 function itemUtil.liveDrain(live)
 	local out = array({})
@@ -11529,7 +11645,9 @@ function itemUtil.liveDrain(live)
 			local request = table.remove(queue, 1)
 			itemUtil.liveId = (itemUtil.liveId or 0) + 1
 			live.pending[itemUtil.liveId] = request
-			out[#out + 1] = { id = itemUtil.liveId, kind = kind, url = request.url, body = opt(request.body) }
+			request.kind = kind
+			request.sent = kind == "search" and itemUtil.liveTrim(live, request.body) or request.body
+			out[#out + 1] = { id = itemUtil.liveId, kind = kind, url = request.url, body = opt(request.sent) }
 		end
 	end
 	return out
@@ -11686,11 +11804,15 @@ function itemUtil.liveState(live)
 		results = row.results or null,
 		unpriced = row.unpriced == true,
 		queryId = opt(row.queryId),
+		refusal = opt(row.refusal),
+		trimmed = opt(row.trimmed),
+		signInHelps = row.signIn == true or (row.trimmed ~= nil and itemUtil.liveLimit ~= nil and itemUtil.liveLimit.signIn),
 		equipSlot = opt(row.target.slot and row.target.slot.slotName),
 	}
 end
 
 -- `query` is a generated search, which PoB may repeat with adjusted weights; `url` prices a pasted trade link as it is.
+-- `fullSize` forgets the size limit an earlier search ran into; `similar` keeps the Trader's own listings for the slot.
 M.trade_results_start = function(p)
 	ensureBuild()
 	p = p or {}
@@ -11698,6 +11820,7 @@ M.trade_results_start = function(p)
 	if type(p.league) ~= "string" or p.league == "" then error("params.league is required", 0) end
 	local byUrl = type(p.url) == "string" and p.url ~= ""
 	if not byUrl and type(p.query) ~= "string" then error("params.query or params.url is required", 0) end
+	if p.fullSize then itemUtil.liveLimit = nil end
 	local tq = build.itemsTab.tradeQuery
 	tq.tradeQueryGenerator = itemUtil.tradeGenerator()
 	local realm = itemUtil.tradeRealm(p.realm)
@@ -11705,7 +11828,7 @@ M.trade_results_start = function(p)
 	local requests = tq.tradeQueryRequests
 	requests.requestQueue.search, requests.requestQueue.fetch = {}, {}
 	requests.maxFetchPerSearch = 10 * math.max(1, math.min(10, math.floor(tonumber(p.pages) or 2)))
-	local row = { key = target.key, target = target, done = false, sort = p.sort, byUrl = byUrl }
+	local row = { key = p.similar and "similar" or target.key, target = target, done = false, sort = p.sort, byUrl = byUrl }
 	local live = { tq = tq, requests = requests, weights = itemUtil.tradeWeights(p.statWeights), pending = {}, row = row }
 	itemUtil.live = live
 	local function finished(items, errMsg, query)
@@ -11714,7 +11837,10 @@ M.trade_results_start = function(p)
 	end
 	local ok, err
 	if byUrl then
-		ok, err = pcall(requests.SearchWithURL, requests, itemUtil.pobTradeUrl(p.url), finished)
+		local link = itemUtil.pobTradeUrl(p.url)
+		-- PoE2's PoB encodes the league again without decoding it first.
+		if IS_POE2 then link = link:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end) end
+		ok, err = pcall(requests.SearchWithURL, requests, link, finished)
 	else
 		ok, err = pcall(requests.SearchWithQueryWeightAdjusted, requests, realm, p.league, p.query, finished, { callbackQueryId = function(id) row.queryId = id end })
 	end
@@ -11729,8 +11855,17 @@ M.trade_results_reply = function(p)
 	if not request then error("that trade request is no longer wanted", 0) end
 	live.pending[id] = nil
 	local status = tonumber(p.status) or 0
+	if request.kind == "search" and status == 400 and type(p.body) == "string" and p.body:find("Query is too complex", 1, true)
+		and itemUtil.liveRefused(live, request, p.body) then
+		return itemUtil.liveState(live)
+	end
+	local body = type(p.body) == "string" and p.body or ""
+	if request.kind == "search" and status == 200 and request.sent ~= request.body then
+		body = itemUtil.liveSettle(live, body)
+		if not body then return itemUtil.liveState(live) end
+	end
 	local failed = status ~= 200 and ("Response code: " .. status) or nil
-	local ok, err = pcall(request.callback, type(p.body) == "string" and p.body or "", failed, unpack(request.callbackParams or {}))
+	local ok, err = pcall(request.callback, body, failed, unpack(request.callbackParams or {}))
 	if not ok then live.row.done, live.row.err = true, tostring(err) end
 	return itemUtil.liveState(live)
 end
@@ -11756,7 +11891,7 @@ M.trade_results_stored = function(p)
 	local limit = math.max(1, math.min(20, math.floor(tonumber(p.limit) or 5)))
 	local keys = {}
 	for key in pairs(tq.resultTbl or {}) do
-		if slotTables[key] and (p.slot == nil or key == p.slot or key == "special:" .. tostring(p.slot)) then keys[#keys + 1] = key end
+		if key ~= "similar" and slotTables[key] and (p.slot == nil or key == p.slot or key == "special:" .. tostring(p.slot)) then keys[#keys + 1] = key end
 	end
 	table.sort(keys)
 	local weights = itemUtil.tradeWeights(nil)
@@ -11786,7 +11921,7 @@ M.trade_results_stored = function(p)
 	return { rows = rows, weights = used }
 end
 
--- The search that finds one listing again, as PoB's Trader builds it for a listing with no whisper.
+-- The search that finds one listing again. The weights PoB keeps here leave the trade site's page empty.
 M.trade_result_query = function(p)
 	ensureBuild()
 	local tq = build.itemsTab.tradeQuery
@@ -11794,16 +11929,37 @@ M.trade_result_query = function(p)
 	local entry = tq.resultTbl[key] and tq.resultTbl[key][tonumber(p.index) or 0]
 	local exact = entry and type(tq.lastQueries[key]) == "string" and dkjson.decode(tq.lastQueries[key])
 	if not exact or type(exact.query) ~= "table" then error("no such trade result", 0) end
-	local weighted = exact.query.stats and exact.query.stats[1]
-	if weighted and weighted.type == "weight" then
-		local weight = tonumber(entry.weight) or 0
-		weighted.value = { min = floor(weight, 1) - 1, max = round(weight, 1) + 1 }
+	local stats = array({})
+	for _, group in ipairs(exact.query.stats or {}) do
+		if group.type ~= "weight" and group.type ~= "weight2" then stats[#stats + 1] = group end
 	end
+	if #stats == 0 then stats[1] = { type = "and", filters = array({}) } end
+	exact.query.stats = stats
 	exact.query.filters = exact.query.filters or {}
 	local trade = exact.query.filters.trade_filters or {}
+	trade.disabled = false
 	trade.filters = trade.filters or {}
 	trade.filters.account = { input = entry.trader }
+	local amount = tonumber(entry.amount)
+	for _, currency in ipairs(itemUtil.tradeCurrencies(itemUtil.tradeGenerator())) do
+		if amount and currency.id ~= "" and currency.id == entry.currency then
+			trade.filters.price = { option = currency.id, min = amount, max = amount }
+		end
+	end
 	exact.query.filters.trade_filters = trade
+	local item = new("Item"):Item(entry.item_string)
+	if item.base and not exact.query.type then
+		-- PoB tells variants of a base apart with a suffix in brackets that the site does not know.
+		exact.query.type = item.baseName:gsub("%s+%b()$", "")
+	end
+	if item.itemLevel then
+		local group = IS_POE2 and "type_filters" or "misc_filters"
+		local filters = exact.query.filters[group] or {}
+		filters.disabled = false
+		filters.filters = filters.filters or {}
+		filters.filters.ilvl = { min = item.itemLevel, max = item.itemLevel }
+		exact.query.filters[group] = filters
+	end
 	return { state = itemUtil.tradeLinkState(exact.query) }
 end
 
@@ -11842,7 +11998,9 @@ end
 function cmpUtil.skillStates()
 	local states = {}
 	for i, group in ipairs(build.skillsTab.socketGroupList) do
-		states[i] = { group = group, main = i == build.mainSocketGroup, calcs = i == tonumber(build.calcsTab.input.skill_number) }
+		local picked = group.displaySkillList and group.displaySkillList[group.mainActiveSkill or 1]
+		local skillId = picked and picked.activeEffect.grantedEffect.id
+		states[i] = { group = group, skillId = skillId, main = i == build.mainSocketGroup, calcs = i == tonumber(build.calcsTab.input.skill_number) }
 	end
 	return states
 end
@@ -11926,17 +12084,36 @@ function cmpUtil.restoreSkills(states)
 	local function find(field)
 		for _, state in ipairs(states) do
 			if state[field] then
-				if state.index then return state.index end
+				if state.index then return state.index, state end
 				local active = state.group.mainActiveSkill or 1
 				local want = cmpUtil.activeKeys(state.group)
 				want = want[active] or want[1]
 				for i, group in ipairs(list) do
-					if want and isValueInArray(cmpUtil.activeKeys(group), want) then return i end
+					if want and isValueInArray(cmpUtil.activeKeys(group), want) then return i, state end
 				end
 			end
 		end
 	end
-	build.mainSocketGroup = find("main") or build.importTab:GuessMainSocketGroup() or 1
+	local index, old = find("main")
+	if not index or not old.index then
+		local active
+		for i, skill in ipairs(index and list[index].displaySkillList or {}) do
+			if skill.activeEffect.grantedEffect.id == old.skillId then active = i end
+		end
+		if not active then
+			-- PoB's guess is the group with the most gems, on its first skill: for a meta gem that deals no damage.
+			local candidates = { index }
+			if not index then
+				for i, group in ipairs(list) do
+					if group.enabled then candidates[#candidates + 1] = i end
+				end
+			end
+			local best = gemUtil.strongestSkill(candidates)
+			if best then index, active = best.group, best.active end
+		end
+		if active then calcsSelection.setMainActiveSkill(list[index], active) end
+	end
+	build.mainSocketGroup = index or build.importTab:GuessMainSocketGroup() or 1
 	build.calcsTab.input.skill_number = find("calcs") or build.mainSocketGroup
 	M._path.keep()
 	build.buildFlag = true
@@ -12901,7 +13078,7 @@ end
 function plannerUtil.importAll(parts, buildName)
 	-- finish the unique-DB parse up front; gear import reads it
 	while itemUtil.stepItemDb() do end
-	M.new_build({ name = buildName })
+	M.new_build({ name = buildName, withoutRewards = true })
 	local multi = #parts > 1
 	local issues, missing, missingSkills, hints, seen = {}, {}, {}, {}, {}
 	local function once(list, key, value)
@@ -13312,6 +13489,104 @@ function plannerUtil.allocCampaignRewards(spec, level)
 			spec.allocNodes[node.id] = node
 		end
 	end
+end
+
+M._rewards = {}
+
+function M._rewards.list(spec)
+	local out = {}
+	for _, reward in ipairs(spec.tree.campaignRewards or {}) do out[#out + 1] = reward end
+	table.sort(out, function(a, b)
+		local function rank(r)
+			local act = table.concat(r.reminderText or {}, " "):match("Unlocked in Act (%d+)")
+			return tonumber(act) or 99
+		end
+		local x, y = rank(a), rank(b)
+		if x ~= y then return x < y end
+		if a.dn ~= b.dn then return a.dn < b.dn end
+		return a.id < b.id
+	end)
+	return out
+end
+
+function M._rewards.effect(spec, id)
+	local chosen = spec.hashOverrides[id]
+	return chosen and chosen.variantEffectId
+end
+
+-- "id" or "id:effectId" per taken reward. A leading "all" also takes rewards that a later tree adds.
+function M._rewards.read(spec)
+	local parts, list = {}, M._rewards.list(spec)
+	for _, reward in ipairs(list) do
+		local node = spec.allocNodes[reward.id]
+		local effect = M._rewards.effect(spec, reward.id)
+		if node then parts[#parts + 1] = reward.id .. (effect and ":" .. effect or "") end
+	end
+	if #list > 0 and #parts == #list then table.insert(parts, 1, "all") end
+	return table.concat(parts, " ")
+end
+
+function M._rewards.write(spec, text)
+	local want, all = {}, false
+	for token in text:gmatch("%S+") do
+		local id, effect = token:match("^(%d+):?(%d*)$")
+		if token == "all" then all = true
+		elseif id then want[tonumber(id)] = tonumber(effect) or 0
+		else error("unknown campaign reward " .. token, 0) end
+	end
+	for _, reward in ipairs(M._rewards.list(spec)) do
+		local node, effect = spec.nodes[reward.id], want[reward.id] or (all and 0) or nil
+		if node and not effect then
+			if node.alloc then spec:DeallocSingleNode(node) end
+		elseif node then
+			if reward.options then
+				if effect == 0 then effect = node.alloc and M._rewards.effect(spec, reward.id) or reward.options[1].effectId end
+				if not spec:SwitchVariantNode(reward.id, effect) then spec:SwitchVariantNode(reward.id, reward.options[1].effectId) end
+			end
+			node.alloc, node.allocMode = true, 0
+			spec.allocNodes[reward.id] = node
+		end
+	end
+	spec:BuildAllDependsAndPaths()
+end
+
+function M._rewards.start(spec)
+	local text = main.campaignRewards
+	if not text or text == "" or not spec.tree.campaignRewards then return false end
+	M._rewards.write(spec, text)
+	return true
+end
+
+M.get_campaign_rewards = function()
+	ensureBuild()
+	local spec, rewards = build.spec, array({})
+	for _, reward in ipairs(M._rewards.list(spec)) do
+		local node, options = spec.allocNodes[reward.id], array({})
+		for _, o in ipairs(reward.options or {}) do
+			options[#options + 1] = { effect = o.effectId, name = opt(o.name), stats = strArray(o.stats or o.sd or {}) }
+		end
+		rewards[#rewards + 1] = {
+			id = reward.id,
+			name = reward.dn,
+			stats = strArray(reward.options and {} or reward.sd or {}),
+			source = strArray(reward.reminderText or {}),
+			options = options,
+			taken = node ~= nil,
+			effect = opt(node and M._rewards.effect(spec, reward.id)),
+		}
+	end
+	return { rewards = rewards, taken = M._rewards.read(spec) }
+end
+
+M.set_campaign_rewards = function(p)
+	ensureBuild()
+	if not p or type(p.taken) ~= "string" then error("params.taken is required", 0) end
+	local spec = build.spec
+	if not spec.tree.campaignRewards then error("this tree has no campaign rewards; convert it to the latest version first", 0) end
+	M._rewards.write(spec, p.taken)
+	spec:AddUndoState()
+	refresh()
+	return M.get_campaign_rewards()
 end
 
 M._questFlags = {
@@ -16864,6 +17139,7 @@ M.compare_copy_item = function(p)
 		error(item.name .. " does not fit " .. slotName, 0)
 	end
 	itemUtil.fillSlot(build.itemsTab.slots[slotName], item.id)
+	build.itemsTab:PopulateSlots()
 	build.itemsTab:AddUndoState()
 	refresh()
 	gemUtil.dropUnusableSets(true)
@@ -16993,8 +17269,14 @@ M.buy_similar_info = function(p)
 		listed[i] = option.label
 		listedStatus[i] = option.apiValue
 	end
+	local compareSlot = build.itemsTab.slots[slotName] and slotName
+	if not compareSlot and slotName == "Jewel" then
+		local socket = itemUtil.tradeSockets()[1]
+		compareSlot = socket and socket.slot
+	end
 	return {
 		name = item.name,
+		compareSlot = opt(compareSlot),
 		unique = isUnique,
 		category = itemUtil.buySimilarHelpers.getTradeCategoryLabel(slotName, item),
 		baseName = opt(item.baseName),
@@ -17640,6 +17922,7 @@ local appOptionKeys = {
 	defaultGemQuality = "number",
 	defaultCharLevel = "number",
 	defaultItemAffixQuality = "number",
+	campaignRewards = "string",
 }
 
 M.get_app_options = function()

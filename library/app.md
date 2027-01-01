@@ -444,8 +444,9 @@ app remembers which are collapsed. To move a panel, drag its header, or focus th
   gives it. A reward with a choice (the tattoos, Venom Draught, the Clan Relics and others) opens the
   same option menu as a choose-one node; right-click a taken one to change its choice. Importing a character
   takes the rewards and choices it earned, and a Build Planner stage takes the ones without a choice that its
-  level has reached. A new build starts with none. **Reset** keeps the rewards. Trees before 1.0 have no such
-  nodes, and Config has no quest reward options, as in PoB: convert the tree to 1.0 to add the rewards.
+  level has reached. A new build or tree starts with none, unless a default is set in Config > **Campaign rewards**,
+  which also lists them all in one place. **Reset** keeps the rewards. Trees before 1.0 have no such
+  nodes: convert the tree to 1.0 to add the rewards.
 - Prospero's Coin sockets (PoE2 Assassin): two coin sockets sit under Prospero's Blade, as in the game. They
   light up once the Blade is allocated. Click one to pick a coin from the build's items, remove the one in it,
   or go to Items to add one; hovering shows the socketed coin. They are the Items view's Prospero's Coin slots.
@@ -481,7 +482,8 @@ The skill set dropdown and its menu (New, Copy, Rename, Delete set, **Manage set
 group**, default gem level and quality, a sort stat, and support filters. The left list holds the
 socket groups, each with its skill's icon. A filled star marks the main skill's group; to change
 it, hover another group and click its hollow star, or right-click it and pick **Set as main
-skill**. The arrows reorder groups; right-click or Delete removes one. Groups PoB adds for a
+skill**. Drag a group, or use its arrows, to reorder; Escape cancels a drag. In a narrow pane the list sits above the gems.
+Right-click or Delete removes one. Groups PoB adds for a
 mechanic, such as Thorns or the enemy explosion, show **Mechanic** in place of gem dots. Selecting
 one lists the items, passives and skills that grant it, in place of the gem table; such a group
 takes no gems and cannot be deleted. A weapon's default attack (Mace Strike, Bow Shot) carries the
@@ -621,6 +623,12 @@ hold Shift and turn the wheel.
 The config set dropdown and its menu, "Filter options…" (Ctrl+F), **Relevant only**, and PoB's options such as
 enemy, charges and conditions. **Custom Modifiers** holds mod groups with **Browse…** for a mod
 browser and **Add mod group**.
+
+In PoE2 the **Campaign rewards** card lists every campaign reward of the open tree, the same nodes that sit around the
+class start. Tick a reward, or pick an option for one with a choice. **Take all** takes the rest, with the first option
+where none is picked; **Take none** clears them. **Start new builds with these** saves the current rewards and choices as
+the default for every new build and new tree; it is an app setting, not part of the build. **Use my default** puts
+the saved set on the open tree. Builds you open or import keep their own rewards.
 
 In PoE2 the General section has three checkboxes for optional passive points. **Martyr of the First Edict**
 (`martyrPassivePoint`, on by default) counts 1 more point towards the maximum and the Auto level from level 65.
@@ -972,7 +980,15 @@ conversation until it is closed or the next answer is read.
 
 - **Trader** on the Items tab searches upgrades for every slot, weighted by the build. Live prices
   and whispers need **Sign in with Path of Exile** with trade permission; without it the Trader
-  still builds the search links.
+  still builds the search links. That sign-in is separate from the trade website's own: Redux
+  searches and lists items with it, but **Open on trade site** and **Open listing** open the website,
+  which asks for its own sign-in.
+- Signed in, **Find** searches one slot and lists the results in the Trader. **Link** on a row shows
+  its trade link, with **Price** (list and weigh the link in the box), **Copy** and **Open on trade
+  site**. The trade site limits how large a search may be. When it refuses one, the Trader repeats it
+  with only the most useful weighted stats and says how many it used. If even the smallest search is
+  refused, the row says so: remove required or blocked stats under **Stats**. **Sign in again** shows
+  when the site says a sign-in raises the limit.
 - **Weight set** loads a set of stat weights: the starter sets Damage, Defence and Balanced, or
   one saved with **Save as**. **Delete** removes a saved set. Saved sets are kept per game. The
   **Weigh by** box lists the weights two per row; each shows the build's current value of that stat
@@ -985,15 +1001,19 @@ conversation until it is closed or the next answer is read.
   the open build so reopening re-scores them locally without hitting the trade API again. Clicking a
   listing's stat changes opens how each weight adds up to the score. Clicking the name picks the
   listing for the total. **Import** and **Whisper** (or **Open listing**) act on that listing.
+  **Open listing** searches the trade site for that seller, base type, item level and exact price. A
+  second item from the seller that matches all of them shows too.
 - The assistant can read those pulled listings, scored against the build as it is now, but it
   never starts a trade search. To have it compare listings, run the search in the Trader first.
   It does not see seller names.
 - Hovering a jewel socket row, or a special jewel row, shows where its socket sits on the tree.
 - **Buy similar** (Items, Compare, item windows, and **Trade** on Optimize proposals) opens a
-  dialog with league, listing status (Instant Buyout at first) and the item's mods to tick, then
-  **Open search**. From an Optimize proposal it starts on **Weighted by build**: a weighted-sum
-  search with the aim's DPS, Life and Effective HP weights, the listing status and an optional max
-  price; **Exact mods** is the tick-list search.
+  dialog with league, listing status (Instant Buyout at first) and the item's mods to tick. Signed in,
+  **Search** lists the matches in the dialog, each weighed against the build, with **Import** and
+  **Whisper** or **Open listing**; **Edit search** goes back to the choices. **Open on trade site**
+  opens the same search on the website and copies its link. From an Optimize proposal it starts on
+  **Weighted by build**: a weighted-sum search with the aim's DPS, Life and Effective HP weights, the
+  listing status and an optional max price; **Exact mods** is the tick-list search.
 - Searches open in the browser, or in an app window when Settings, General, "Open trade searches in
   the app" is on. PoE2 searches open on pathofexile2.com/trade and PoE1 searches on
   pathofexile.com/trade. The site lists a weighted search cheapest first; click the sum on a result to
