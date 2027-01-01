@@ -4102,7 +4102,7 @@ dependencies = [
 
 [[package]]
 name = "pobredux-plugin-build-blend"
-version = "0.9.79"
+version = "0.9.81"
 dependencies = [
  "pob-engine",
  "pobredux-plugin-api",

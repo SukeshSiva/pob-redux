@@ -22,7 +22,7 @@ export const TAB_SIDEBAR = TORN === "sidebar";
 /** The tab this webview holds when it is a tab torn off the main window (`tab_window.rs`). */
 export const TAB_VIEW = TORN && !TAB_PAGE && !TAB_SIDEBAR ? (TORN as ViewId) : null;
 
-export type OverlayKind = "gear" | "skills";
+export type OverlayKind = "gear" | "skills" | "next";
 
 export const OVERLAY_KIND: OverlayKind | null =
-  WINDOW_LABEL === "overlay-gear" ? "gear" : WINDOW_LABEL === "overlay-skills" ? "skills" : null;
+  WINDOW_LABEL === "overlay-gear" ? "gear" : WINDOW_LABEL === "overlay-skills" ? "skills" : WINDOW_LABEL === "overlay-next" ? "next" : null;

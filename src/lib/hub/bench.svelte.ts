@@ -54,6 +54,23 @@ class Bench {
     return found;
   }
 
+  /** What each support would add to a skill of yours, as a share of its damage, by group. */
+  gains = $state.raw<Record<number, ReadonlyMap<string, number>>>({});
+  private gainsFor = "";
+  /** Tries every support on these skills, one skill after the other. A newer build starts it over. */
+  async weigh(groups: number[]) {
+    const now = `${build.info?.generation}:${build.rev}`;
+    if (this.gainsFor !== now) this.gains = {};
+    this.gainsFor = now;
+    for (const group of groups) {
+      if (this.gains[group]) continue;
+      const r = await engine.gemSearch({ groupIndex: group, onlySupports: true, validOnly: true, sortByDps: true, limit: 5000 }).catch(() => null);
+      if (this.gainsFor !== now) return;
+      const base = r?.baseDps;
+      this.gains = { ...this.gains, [group]: new Map(base ? r.gems.flatMap((g) => (g.dpsDiff === undefined ? [] : [[g.name, g.dpsDiff / base] as const])) : []) };
+    }
+  }
+
   browse(kind: Kind, group?: number) {
     this.kind = kind;
     if (group !== undefined) this.wanted = group;

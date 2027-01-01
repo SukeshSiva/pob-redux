@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatNumber } from "$lib/i18n/format";
   import { build } from "$lib/state/build.svelte";
   import { bench } from "./bench.svelte";
   import GemBrowser from "./GemBrowser.svelte";
@@ -16,6 +17,17 @@
   const spirit = $derived(common.filter((s) => hub.facts[s.name]?.kind === "spirit"));
   const loose = $derived(hub.shown.filter((s) => hub.level !== null && !s.snap.exact));
   const fits = (name: string) => (hub.facts[name]?.level ?? 1) <= at;
+  // What their supports would add to the skills you have too.
+  $effect(() => {
+    void build.rev;
+    void build.info?.generation;
+    if (!hub.watch || bench.gems !== "builds") return;
+    const own = [...new Set(active.flatMap((s) => groupOf(s.name)?.index ?? []))];
+    const t = setTimeout(() => void bench.weigh(own), 300);
+    return () => clearTimeout(t);
+  });
+  const gain = (group: number | undefined, name: string) => (group === undefined ? undefined : bench.gains[group]?.get(name));
+  const pct = (v: number) => `${v > 0 ? "+" : ""}${formatNumber(v * 100, { maximumFractionDigits: Math.abs(v) < 0.1 ? 1 : 0 })}%`;
   const who = (by: number[]) => hub.names(hub.shown.filter((s) => by.includes(s.id)));
 </script>
 
@@ -33,8 +45,10 @@
       <div class="links">
         {#each s.links.slice(0, 10) as l (l.name)}
           {const has = $derived(!!own?.names.includes(l.name))}
+          {const adds = $derived(has ? undefined : gain(own?.index, l.name))}
           <span class="link grab" role="presentation" title={who(l.by)} onpointerdown={(e) => bench.dragGem(e, l.name)}>
             <GemChip name={l.name} have={has} group={own?.index} dim={!fits(l.name)} share={total > 1 ? { n: l.by.length, of: s.by.length } : undefined}>
+              {#if adds !== undefined && Math.abs(adds) >= 0.0005}<small class={["num", adds > 0 ? "up" : "down"]} title="What it would do to your {s.name}'s damage, tried on your build">{pct(adds)}</small>{/if}
               {#if own && !has && hub.facts[l.name]}<button class="btn sm ghost" disabled={build.busy > 0} aria-label={`Add ${l.name} to ${s.name}`} onclick={() => bench.put(l.name, own.index)}>Add</button>{/if}
             </GemChip>
           </span>
@@ -70,6 +84,12 @@
 </div>
 
 <style>
+  .up {
+    color: var(--ok);
+  }
+  .down {
+    color: var(--bad);
+  }
   .seg {
     display: inline-flex;
     overflow: hidden;

@@ -14,7 +14,15 @@ export const HEAT_DEFENCE = [84, 140, 255];
 /** How many of the shown builds take each node, as a share from 0 (one build) to 1 (all of them). */
 export interface ShareHeat {
   share: ReadonlyMap<number, number>;
+  /** Two builds side by side: 0 is the first one's colour, 1 the second's, and the middle is what both take. */
+  ramp?: RGB[];
 }
+type RGB = [number, number, number];
+export const PAIR: RGB[] = [
+  [255, 152, 46],
+  [238, 240, 246],
+  [60, 190, 255],
+];
 
 /** A weather map's colours: rare is cold blue, common is hot red. */
 export const WEATHER = [
@@ -25,10 +33,10 @@ export const WEATHER = [
   [255, 135, 20],
   [255, 30, 30],
 ];
-export function weather(t: number): string {
-  const at = Math.min(1, Math.max(0, t)) * (WEATHER.length - 1);
-  const i = Math.min(WEATHER.length - 2, Math.floor(at));
-  return WEATHER[i].map((v, c) => Math.round(v + (WEATHER[i + 1][c] - v) * (at - i))).join(",");
+export function weather(t: number, ramp: readonly (readonly number[])[] = WEATHER): string {
+  const at = Math.min(1, Math.max(0, t)) * (ramp.length - 1);
+  const i = Math.min(ramp.length - 2, Math.floor(at));
+  return ramp[i].map((v, c) => Math.round(v + (ramp[i + 1][c] - v) * (at - i))).join(",");
 }
 
 export const isShare = (heat: Scene["heat"]): heat is ShareHeat => heat !== null && "share" in heat;
@@ -37,7 +45,7 @@ export const isShare = (heat: Scene["heat"]): heat is ShareHeat => heat !== null
 export function heatOf(id: number, S: Scene): { rgb: string; k: number } | null {
   if (isShare(S.heat)) {
     const t = S.heat.share.get(id);
-    return t === undefined ? null : { rgb: weather(t), k: 0.8 };
+    return t === undefined ? null : { rgb: weather(t, S.heat.ramp), k: 0.8 };
   }
   const pwr = S.heat;
   const pw = pwr?.nodes[String(id)];
@@ -324,15 +332,19 @@ export function glNodes(M: TreeModel, A: AssetStore, S: Scene, only?: Set<number
   return list;
 }
 
-const share01 = (t: number): RGBA => {
-  const [r, g, b] = weather(t).split(",").map((v) => Number(v) / 255);
+const share01 = (t: number, ramp?: RGB[]): RGBA => {
+  const [r, g, b] = weather(t, ramp).split(",").map((v) => Number(v) / 255);
   return [r, g, b, 1];
 };
 const isStart = (n: TNode) => n.kind === "classStart" || n.kind === "ascStart";
 /** Share of the shown builds that walk this line, which is never more than its rarer end. */
 export function edgeShare(a: TNode, b: TNode, heat: ShareHeat): number | undefined {
   const [x, y] = [heat.share.get(a.id), heat.share.get(b.id)];
-  if (x !== undefined && y !== undefined) return Math.min(x, y);
+  if (x !== undefined && y !== undefined) {
+    if (!heat.ramp) return Math.min(x, y);
+    // Of a pair, a line belongs to whoever takes both its ends.
+    return x === y || y === 0.5 ? x : x === 0.5 ? y : undefined;
+  }
   return isStart(a) ? y : isStart(b) ? x : undefined;
 }
 
@@ -384,7 +396,7 @@ function shareLines(M: TreeModel, heat: ShareHeat, faint: number, list: DrawList
   for (const [t, ids] of [...hot].sort((a, b) => a[0] - b[0])) {
     list.layer().edges(ids, [
       { color: [0, 0, 0, 0.7 * faint], w: 24, min: 2.6 },
-      { color: fade(share01(t), faint), w: 15, min: 1.7 },
+      { color: fade(share01(t, heat.ramp), faint), w: 15, min: 1.7 },
     ]);
   }
 }
@@ -397,13 +409,13 @@ function shareNodes(M: TreeModel, S: Scene, heat: ShareHeat, list: DrawList) {
   for (const n of M.nodes.values()) {
     if (n.hidden || isStart(n) || n.kind === "onlyImage" || (n.asc !== null && n.asc !== S.ascNodes)) continue;
     const t = heat.share.get(n.id);
-    const lit = S.alloc.has(n.id) || S.granted.has(n.id) || S.coinLit.has(n.id);
+    const lit = !heat.ramp && (S.alloc.has(n.id) || S.granted.has(n.id) || S.coinLit.has(n.id));
     if (t === undefined && !lit) continue;
     const size = Math.max(n.size.overlay, n.size.base);
     const lo = SHARE_ART_PX / size;
     if (t !== undefined) {
-      dots.circle(n.x, n.y, { r: size * 0.7, min: 2.2, fill: true }, fade(share01(t), faint), 0, lo);
-      rims.circle(n.x, n.y, { r: size * 0.98, w: size * 0.17, wMin: 1.6 }, fade(share01(t), faint), lo);
+      dots.circle(n.x, n.y, { r: size * 0.7, min: 2.2, fill: true }, fade(share01(t, heat.ramp), faint), 0, lo);
+      rims.circle(n.x, n.y, { r: size * 0.98, w: size * 0.17, wMin: 1.6 }, fade(share01(t, heat.ramp), faint), lo);
     }
     if (!lit) continue;
     // Far out rings would run together, so there your own passives have a white core.

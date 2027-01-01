@@ -180,6 +180,20 @@ fn a_sync_leaves_the_open_plan_as_it_was_and_plans_are_never_replaced() {
     assert_eq!((call(&host, "save_build_xml", json!({})), allocated(&host)), before);
     assert_eq!(command(&host, "state", json!({}))["character"]["level"], 12);
 
+    // The same reading again is no news; a level more is, next to what was there before it.
+    sync(&character.to_string()).unwrap();
+    let levels = || command(&host, "history", json!({})).as_array().unwrap().iter().map(|p| p["level"].as_u64().unwrap()).collect::<Vec<_>>();
+    assert_eq!(levels(), [12]);
+    let mut grown = character.clone();
+    grown["level"] = json!(13);
+    sync(&grown.to_string()).unwrap();
+    assert_eq!(levels(), [12, 13]);
+    sync(&character.to_string()).unwrap();
+    assert_eq!(levels(), [12, 13, 12]);
+
+    let life = command(&host, "stat_gain", json!({ "stat": "Life", "paths": [path[..1]] }));
+    assert_eq!((life.as_array().unwrap().len(), &life[0]["id"]), (1, &json!(path[0])));
+
     let planner = json!({ "name": "Stage", "ascendancy": "Ranger1", "passives": [], "skills": [], "inventory_slots": [] }).to_string();
     let state = command(&host, "add", json!({ "planner": planner, "label": "Guide", "source": "guide" }));
     assert_eq!((&state["refs"][0]["label"], &state["refs"][0]["className"]), (&json!("Guide"), &json!("Ranger")));

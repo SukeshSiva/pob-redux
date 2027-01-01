@@ -10,12 +10,15 @@ import { game } from "$lib/state/game.svelte";
 import { AUTHOR_KEY, planner } from "$lib/state/planner.svelte";
 import { ggg } from "$lib/state/ggg.svelte";
 import { stripPobText } from "$lib/pobtext";
-import type { ShareHeat } from "$lib/tree/scene";
+import { PAIR, type ShareHeat } from "$lib/tree/scene";
 import type { TreeModel } from "$lib/tree/model";
 import { ascendancyAt, nodeLevels, pointsAt, stepped, STEPS, type StepMode } from "./steps";
 import { blendSkills, countNodes, heatAt, heatShare, nodeShare, type Snapshot } from "./levels";
 import { find, fromCommunity, type Found } from "./links";
 import { candidates, curate, GUIDES, type Candidate } from "./curate";
+import { pairShare } from "./diff";
+import { journal } from "./journal.svelte";
+import { readShared } from "./share";
 import { setups, world } from "./world.svelte";
 import type { Character, Gain, HubState, Plan, Reference } from "./types";
 
@@ -86,7 +89,9 @@ class Hub {
   /** Views showing PoB's own full screen in place of the simple one. */
   advanced = $state<Record<string, boolean>>({});
   /** How the tree shows the watchlist: lines by popularity against yours, or PoB's tree with "3/4" on each passive. */
-  look = $state<"heat" | "counts">("heat");
+  look = $state<"heat" | "counts" | "pair">("heat");
+  /** The two builds of the side by side view: an id of `onTree`, or 0 for the open build. */
+  pair = $state.raw<[number, number]>([0, 0]);
   /** Your stars decide how much a build counts; off, every build counts the same. */
   stars = $state(true);
   /** The character level the watchlist is read at; null shows each build as it ends up. */
@@ -131,14 +136,15 @@ class Hub {
       this.markNext = saved.markNext === true;
       this.atMine = saved.atMine === true;
       if (typeof saved.level === "number") this.level = this.stone(saved.level);
-      if (saved.look === "counts") this.look = saved.look;
+      if (saved.look === "counts" || saved.look === "pair") this.look = saved.look;
+      if (Array.isArray(saved.pair) && saved.pair.length === 2) this.pair = saved.pair;
       if (Array.isArray(saved.suggested)) this.suggested = saved.suggested;
       if (typeof saved.stars === "boolean") this.stars = saved.stars;
     } catch {}
   }
 
   private keep() {
-    localStorage.setItem(KEY, JSON.stringify({ watch: this.watch, mine: this.mine, live: this.live, advanced: this.advanced, level: this.level, atMine: this.atMine, steps: this.steps, markMine: this.markMine, markNext: this.markNext, look: this.look, stars: this.stars, suggested: this.suggested }));
+    localStorage.setItem(KEY, JSON.stringify({ watch: this.watch, mine: this.mine, live: this.live, advanced: this.advanced, level: this.level, atMine: this.atMine, steps: this.steps, markMine: this.markMine, markNext: this.markNext, look: this.look, pair: this.pair, stars: this.stars, suggested: this.suggested }));
   }
   setWatch(on: boolean) {
     this.watch = on;
@@ -161,8 +167,14 @@ class Hub {
     this.stars = on;
     this.keep();
   }
-  setLook(look: "heat" | "counts") {
+  setLook(look: "heat" | "counts" | "pair") {
     this.look = look;
+    this.keep();
+  }
+  setPair(at: 0 | 1, id: number) {
+    const [a, b] = this.pairOf;
+    // Picking the one on the other side swaps the two.
+    this.pair = at === 0 ? [id, id === b ? a : b] : [id === a ? b : a, id];
     this.keep();
   }
   private stone(level: number) {
@@ -249,11 +261,26 @@ class Hub {
   readonly weight = $derived(this.shown.reduce((n, s) => n + s.rank, 0));
   heatOf = (weight: number) => heatAt(weight / Math.max(1, this.weight), this.shown.map((s) => s.rank));
   private readonly floor = $derived(this.minShare > 0 ? heatAt(this.minShare, this.onTree.map((s) => s.rank)) - 1e-6 : 0);
-  readonly heat = $derived<ShareHeat | null>(this.shares && this.look === "heat" ? { share: this.minShare > 0 ? new Map([...this.shares].filter(([, t]) => t >= this.floor)) : this.shares } : null);
+  /** What can stand in the side by side view: the open build, and every ticked one with passives on this tree. */
+  readonly pairs = $derived([{ id: 0, label: "My build", nodes: build.tree?.allocatedNodes ?? [] }, ...this.onTree.map((s) => ({ id: s.id, label: s.label, nodes: s.snap.nodes }))]);
+  /** The chosen two, or the first two there are when one of them is no longer ticked. */
+  readonly pairOf = $derived.by((): [number, number] => {
+    const ids = this.pairs.map((p) => p.id);
+    const a = ids.includes(this.pair[0]) ? this.pair[0] : ids[0]!;
+    const b = this.pair[1] !== a && ids.includes(this.pair[1]) ? this.pair[1] : (ids.find((id) => id !== a) ?? a);
+    return [a, b];
+  });
+  private readonly paired = $derived(this.watch && this.look === "pair" && this.pairs.length > 1);
+  private readonly pairHeat = $derived.by<ShareHeat | null>(() => {
+    if (!this.paired) return null;
+    const [a, b] = this.pairOf.map((id) => this.pairs.find((p) => p.id === id)!);
+    return { share: pairShare(a!, b!), ramp: PAIR };
+  });
+  readonly heat = $derived<ShareHeat | null>(this.pairHeat ? this.pairHeat : this.shares && this.look === "heat" ? { share: this.minShare > 0 ? new Map([...this.shares].filter(([, t]) => t >= this.floor)) : this.shares } : null);
   /** How many of the shown builds take each passive, for the counts view. */
   readonly counts = $derived(this.shares && this.look === "counts" ? { total: this.onTree.length, taken: new Map([...this.nodeCounts].filter(([id]) => this.nodeShares.get(id)! >= this.minShare - 1e-6)) } : null);
   /** One ticked build shows as itself: what it takes and you do not, and the other way round. */
-  readonly single = $derived(this.watch && this.onTree.length === 1 ? new Set(this.onTree[0]!.snap.nodes) : null);
+  readonly single = $derived(this.watch && !this.paired && this.onTree.length === 1 ? new Set(this.onTree[0]!.snap.nodes) : null);
 
   /** PoB calls a class without an ascendancy "None". */
   readonly ascendancy = $derived([build.info?.ascendClassName, this.character?.ascendancy].find((a) => a && a !== "None") ?? null);
@@ -291,13 +318,19 @@ class Hub {
 
   private take(next: HubState) {
     const owner = this.owner;
+    const was = this.state?.character;
     this.state = next;
+    if (next.character && (next.character.name !== was?.name || next.character.syncedAt !== was.syncedAt)) void this.readHistory();
     if (owner !== null && owner !== this.owner) {
       this.projects = [];
       this.lastProject = null;
       void this.reloadPlans().catch(() => {});
     }
     if (next.problems?.length) this.problems = [...this.problems, ...next.problems];
+  }
+
+  private async readHistory() {
+    journal.past = await this.call<typeof journal.past>("history").catch(() => []);
   }
 
   /** Runs one piece of work at a time and says what it is; a failure lands in `problems`. */
@@ -508,7 +541,7 @@ class Hub {
   }
 
   /** The level each passive is for: what the character has first, then outwards from it, a point at a time. */
-  private guide(): [number, number][] {
+  guide(): [number, number][] {
     const [ids, nodes] = [build.tree?.allocatedNodes ?? [], this.model?.version === build.tree?.treeVersion ? this.model?.nodes : null];
     if (!nodes) return [];
     return nodeLevels(ids, nodes, new Set(this.character?.nodes ?? []), build.info?.level ?? 100);
@@ -587,6 +620,8 @@ class Hub {
   addText(raw: string) {
     return this.work("Adding builds", async () => {
       const whole = raw.trim();
+      const shared = readShared(whole);
+      if (shared) return this.addShared(shared);
       const lines = whole.startsWith("<") ? [whole] : whole.split(/\s+/).filter(Boolean);
       if (!lines.length) throw new Error("Copy a build link or code first, then press Paste.");
       const failed: string[] = [];
@@ -603,6 +638,24 @@ class Hub {
     });
   }
 
+  /** Adds the builds of a shared watchlist that are not on this one yet, with the names and stars they came with. */
+  private async addShared(list: { source: string; label: string; rank: number }[]): Promise<string[]> {
+    const fresh = list.filter((s) => !this.refs.some((r) => r.source === s.source));
+    for (const [i, s] of fresh.entries()) {
+      this.busy = `Adding build ${i + 1} of ${fresh.length}`;
+      try {
+        const found = s.source.startsWith("community:") ? await fromCommunity(await communityApi.detail(s.source.slice(10), true)) : await find(s.source);
+        await this.add({ ...found, source: s.source }, s.label || found.label || `Build ${this.refs.length + 1}`);
+        const added = this.refs.find((r) => r.source === s.source);
+        if (added && s.rank > 1) this.rate(added.id, s.rank);
+      } catch (e) {
+        this.problems = [...this.problems, `${s.label || s.source}: ${message(e)}`];
+      }
+    }
+    build.say(fresh.length ? `${fresh.length} of ${list.length} builds in that list were new.` : "You already have every build in that list.");
+    return [];
+  }
+
   addFiles(paths: string[]) {
     return this.work("Adding builds", async () => {
       for (const path of paths) {
@@ -617,17 +670,20 @@ class Hub {
   refresh(list: Reference[]) {
     return this.work("Getting updates", async () => {
       let done = 0;
+      let moved = 0;
       for (const r of list.filter((x) => /^(https?:\/\/|community:)/.test(x.source))) {
         try {
           if (r.source.startsWith("community:")) {
             await this.add(await fromCommunity(await communityApi.detail(r.source.slice(10), true)), r.label);
           } else await this.add(await find(r.source), r.label);
           done++;
+          const now = this.refs.find((x) => x.id === r.id) ?? this.refs.find((x) => x.source === r.source);
+          if (now && journal.read(r, now)) moved++;
         } catch (e) {
           this.problems = [...this.problems, `${r.label}: ${message(e)}`];
         }
       }
-      build.say(done === 1 ? "1 build is up to date." : `${done} builds are up to date.`);
+      build.say(`${done === 1 ? "1 build is" : `${done} builds are`} up to date. ${moved ? `${moved} changed since you last read ${done === 1 ? "it" : "them"}.` : "Nothing changed."}`);
     });
   }
 
@@ -859,6 +915,8 @@ class Hub {
   }
 
   gains = (paths: number[][]) => this.call<Gain[]>("gain", { paths });
+  /** What each path adds to one stat, in its own numbers. */
+  statGains = (stat: string, paths: number[][]) => this.call<{ id: number; value: number | null }[]>("stat_gain", { stat, paths });
   takePath = (what: string, ids: number[]) => this.edit(what, () => this.call("take", { ids }));
 
   ask(prompt: string) {

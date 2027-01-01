@@ -17,6 +17,7 @@
   import PobTooltip from "$lib/components/PobTooltip.svelte";
   import Tooltip from "$lib/components/Tooltip.svelte";
   import Icon from "$lib/components/Icon.svelte";
+  import NextWindow from "$lib/hub/NextWindow.svelte";
   import ContextMenu from "$lib/components/ContextMenu.svelte";
   import { regexes, regexTarget } from "$lib/state/regex.svelte";
   import { m } from "$lib/paraglide/messages";
@@ -33,7 +34,7 @@
   const cfg = $derived(overlays.configs[kind]);
   const hotkey = $derived(overlays.hotkey);
   const clickThroughBlocked = $derived(!hotkey && !!overlays.hotkeyErrors.clickThrough);
-  const title = $derived(kind === "gear" ? m.ov_gear() : m.ov_skills());
+  const title = $derived(kind === "next" ? "Next step" : kind === "gear" ? m.ov_gear() : m.ov_skills());
 
   $effect(() => {
     const name = build.info?.name;
@@ -45,7 +46,7 @@
   });
 
   if (kind === "gear") data.use("gear");
-  else {
+  else if (kind === "skills") {
     data.use("summary");
     data.useArt(null);
   }
@@ -221,6 +222,7 @@
       {:else}
         <div class="dim small pad">{m.boot_engine()}</div>
       {/if}
+    {:else if kind === "next"}<NextWindow />
     {:else if kind === "gear"}
       <EquipmentGrid
         slots={data.slots}

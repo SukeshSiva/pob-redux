@@ -6,6 +6,8 @@
   import { sites } from "$lib/hub/sites.svelte";
   import HubRail from "$lib/hub/HubRail.svelte";
   import HubTip from "$lib/hub/HubTip.svelte";
+  import NextPublisher from "$lib/hub/NextPublisher.svelte";
+  import { check } from "$lib/hub/check.svelte";
   import MyBuildPanel from "$lib/hub/MyBuildPanel.svelte";
   import NowPanel from "$lib/hub/NowPanel.svelte";
   import { hub } from "$lib/hub/hub.svelte";
@@ -102,6 +104,8 @@
   const showRail = $derived(sidebarDocked && ui.sidebarHiddenByUser && !noBuildView && build.loaded);
   // The simple shell: the character column in place of PoB's sidebar, and your own build beside whatever you compare.
   const simple = $derived(!layout.on && !appOptions.open && status?.state === "ready" && app.ready);
+  // An item copied in the game is checked whichever tab is open.
+  $effect(() => check.follow());
   const railShown = $derived(simple && !hub.advanced.sidebar);
   const mineShown = $derived(simple && hub.mine && build.loaded && ["watch", "tree", "skills", "items"].includes(build.view));
   const liveShown = $derived(simple && !!hub.character && build.loaded && ["watch", "tree", "skills", "items"].includes(build.view));
@@ -231,6 +235,7 @@
   {#if ui.newBuildOpen && build.loaded}<CharacterDialog mode="new" folder={ui.newBuildFolder} onclose={() => ui.closeNewBuild()} />{/if}
   <Tooltip />
   <HubTip />
+  {#if build.loaded && overlays.isOpen("next")}<NextPublisher />{/if}
   <ItemDragGhost />
   {#if game.firstRun}
     <div class="pick-backdrop">

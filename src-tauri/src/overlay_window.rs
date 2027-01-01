@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 pub const PREFIX: &str = "overlay-";
-const KINDS: [&str; 2] = ["gear", "skills"];
+const KINDS: [&str; 3] = ["gear", "skills", "next"];
 pub const DEFAULT_CLICK_THROUGH_HOTKEY: &str = "CommandOrControl+Shift+O";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -119,6 +119,7 @@ pub fn kind_of(label: &str) -> Option<&str> {
 fn default_size(kind: &str) -> (f64, f64, f64, f64) {
     match kind {
         "gear" => (480.0, 410.0, 360.0, 340.0),
+        "next" => (340.0, 250.0, 260.0, 130.0),
         _ => (440.0, 480.0, 340.0, 320.0),
     }
 }
@@ -126,6 +127,7 @@ fn default_size(kind: &str) -> (f64, f64, f64, f64) {
 fn title_for(kind: &str) -> &'static str {
     match kind {
         "gear" => "PoB Exilodus — Gear Overlay",
+        "next" => "PoB Exilodus — Next step",
         _ => "PoB Exilodus — Skills Overlay",
     }
 }

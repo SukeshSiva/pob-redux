@@ -1,5 +1,6 @@
 import { find, fromCommunity } from "./links";
 import { styles, type Candidate, type Style } from "./curate";
+import { taste, trends, type Trend } from "./diff";
 import { levelInName, type Snapshot } from "./levels";
 import type { Reference } from "./types";
 
@@ -18,17 +19,22 @@ class World {
   /** The list being read now, by key. */
   busy = $state<string | null>(null);
   failed = $state.raw<Record<string, string>>({});
+  /** What a list ran when it was last read anew, and what had moved by then. */
+  private past: Record<string, { at: number; picks: Record<string, number> }> = {};
+  moved = $state.raw<Record<string, { since: number; at: number; trends: Trend[] }>>({});
 
   constructor() {
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}");
       if (Array.isArray(saved.on)) this.on = saved.on;
       if (saved.read && typeof saved.read === "object") this.read = saved.read;
+      if (saved.past && typeof saved.past === "object") this.past = saved.past;
+      if (saved.moved && typeof saved.moved === "object") this.moved = saved.moved;
     } catch {}
   }
   private keep() {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ on: this.on, read: this.read }));
+      localStorage.setItem(KEY, JSON.stringify({ on: this.on, read: this.read, past: this.past, moved: this.moved }));
     } catch {}
   }
 
@@ -51,6 +57,8 @@ class World {
     const old = s.guides.filter((g) => force || !this.read[g.id] || Date.now() - this.read[g.id]!.at > WEEK);
     if (!old.length) return;
     this.busy = s.key;
+    const had = this.guides(s).map((g) => g.ref);
+    const before = this.past[s.key] ?? (had.length ? { at: this.age(s), picks: taste(had) } : null);
     try {
       for (const g of old) {
         try {
@@ -65,6 +73,13 @@ class World {
         } catch (e) {
           this.failed = { ...this.failed, [g.id]: String(e) };
         }
+      }
+      const now = this.guides(s).map((g) => g.ref);
+      if (now.length) {
+        const picks = taste(now);
+        if (before) this.moved = { ...this.moved, [s.key]: { since: before.at, at: Date.now(), trends: trends(before.picks, picks) } };
+        this.past = { ...this.past, [s.key]: { at: Date.now(), picks } };
+        this.keep();
       }
     } finally {
       this.busy = null;

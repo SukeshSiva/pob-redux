@@ -7,6 +7,10 @@
   import GemChip from "./GemChip.svelte";
   import { hub } from "./hub.svelte";
   import { world } from "./world.svelte";
+  import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+  import DiffList from "./DiffList.svelte";
+  import { journal } from "./journal.svelte";
+  import { shareLink } from "./share";
   import type { Reference } from "./types";
 
   let link = $state("");
@@ -29,6 +33,13 @@
     const raw = link.trim() || (await readText().catch(() => ""));
     const failed = await hub.addText(raw);
     if (failed) link = failed.join("\n");
+  }
+  async function share() {
+    const ticked = hub.refs.filter((r) => r.on);
+    const { url, count, left } = shareLink(ticked.length ? ticked : hub.refs);
+    if (!count) return build.say("None of these builds came from a link, so there is nothing to share.");
+    await writeText(url);
+    build.say(`Copied a link with ${count === 1 ? "1 build" : `${count} builds`}.${left ? ` ${left} came from a file or code and can't go in a link.` : ""} Whoever pastes it in the box here gets the same list.`);
   }
   async function files() {
     const picked = await openDialog({ multiple: true, filters: [{ name: "Build files", extensions: ["xml", "build"] }] });
@@ -58,6 +69,10 @@
           <button class="btn sm ghost icon" title="Start my own build from this one" aria-label={`Start my own build from ${r.label}`} disabled={!!hub.busy} onclick={() => hub.create(hub.nextName(r.label), "reference", { id: r.id })}><Icon name="copy" size={13} /></button>
           <button class="btn sm ghost icon" title="Remove. The file moves to Watchlist\Removed." aria-label={`Remove ${r.label}`} disabled={!!hub.busy} onclick={() => hub.remove(r)}><Icon name="x" size={13} /></button>
         </span>
+        {#if journal.guides[r.source]}
+          {const news = $derived(journal.guides[r.source]!)}
+          <details class="news"><summary>Changed by its author, seen {formatDate(news.at)}</summary><DiffList diff={news.diff} most={8} /><button class="btn sm ghost" onclick={() => journal.forget(r.source)}>Got it</button></details>
+        {/if}
       </article>
 {/snippet}
 
@@ -66,10 +81,11 @@
     <h2>Yours</h2>
     <p class="dim">Builds you added yourself. Whatever is ticked here or below shows up on the Tree, Skills and Items tabs.</p>
     <form onsubmit={(e) => { e.preventDefault(); void add(); }}>
-      <input class="input" bind:value={link} disabled={!!hub.busy} placeholder="Paste a Mobalytics, Maxroll, pobb.in or shared poe.ninja PoB link, or a build code" />
+      <input class="input" bind:value={link} disabled={!!hub.busy} placeholder="Paste a Mobalytics, Maxroll, pobb.in, poe.ninja PoB or shared watchlist link, or a build code" />
       <button class="btn primary" disabled={!!hub.busy}>{link.trim() ? "Add" : "Paste and add"}</button>
       <button type="button" class="btn" disabled={!!hub.busy} onclick={files}>Choose files</button>
       <button type="button" class="btn" disabled={!!hub.busy || !hub.refs.some(linked)} onclick={() => hub.refresh(hub.refs)}><Icon name="arrows-clockwise" size={13} /> Refresh all</button>
+      <button type="button" class="btn" disabled={!hub.refs.some(linked)} title="Copies one link with the ticked builds, their names and your stars. With none ticked, all of them." onclick={share}><Icon name="copy" size={13} /> Share as a link</button>
     </form>
     {#if hub.busy}<p class="busy">{hub.busy}...</p>{/if}
     {#each hub.problems as p, i (i)}<p class="bad" role="alert">{p}</p>{/each}
@@ -96,6 +112,10 @@
             {:else}Read when you tick it{/if}
             {#if failed.length}<span class="warn" title={failed.map((g) => world.failed[g.id]).join("\n")}>{failed.map((g) => g.author).join(", ")} couldn't be read</span>{/if}
           </small>
+          {#if world.moved[s.key]}
+            {const m = $derived(world.moved[s.key]!)}
+            <div class="trend"><small>Since {formatDate(m.since)}</small>{#each m.trends.slice(0, 5) as t (t.name)}<span class={t.to > t.from ? "up" : "down"}>{t.to > t.from ? "+" : "−"} {t.name} <small>{Math.round(t.from * 100)}% to {Math.round(t.to * 100)}%</small></span>{:else}<span class="dim">Nothing moved</span>{/each}</div>
+          {/if}
         </article>
       {:else}<p class="dim">{hub.top === null ? "Looking for builds" : "No public builds for this class yet."}</p>{/each}
     </div>
@@ -124,6 +144,25 @@
 </div>
 
 <style>
+  .news {
+    flex: 1 1 100%;
+    grid-column: 1 / -1;
+  }
+  .news summary {
+    color: var(--focus);
+    cursor: var(--cursor-pointer, pointer);
+  }
+  .trend {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .up {
+    color: var(--ok);
+  }
+  .down {
+    color: var(--bad);
+  }
   .own {
     padding-left: 14px;
     border-left: 3px solid var(--focus);

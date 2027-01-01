@@ -128,12 +128,70 @@ pub fn sync(host: &dyn Host, work: &Work, args: &Value) -> Result<(), String> {
     if let Some(builds) = root(args) {
         write(host, &builds.join(CHARACTER).join(format!("{}.xml", file_name(name))), &next.xml)?;
     }
+    remember(host, at.map(|i| &all.list[i]), &next)?;
     all.active = at.unwrap_or(all.list.len());
     match at {
         Some(i) => all.list[i] = next,
         None => all.list.push(next),
     }
     keep(host, &all)
+}
+
+/// How many readings of each character are kept.
+const KEPT: usize = 120;
+
+/// The character as it was at one moment, without the items' full text.
+#[derive(Serialize, Deserialize)]
+struct Past {
+    name: String,
+    account: Option<String>,
+    at: u64,
+    digest: Digest,
+}
+
+fn past(host: &dyn Host) -> Result<Vec<Past>, String> {
+    let path = file(host, "history")?.with_extension("json");
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+    serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Adds a reading to the character's history when it is not the same build as the one before.
+fn remember(host: &dyn Host, before: Option<&Character>, next: &Character) -> Result<(), String> {
+    if before.is_some_and(|b| b.digest.same_build(&next.digest)) {
+        return Ok(());
+    }
+    let mut all = past(host)?;
+    let own = |p: &Past| p.name == next.name && p.account == next.account;
+    // The first change is only worth something next to what was there before it.
+    let first = before.filter(|_| !all.iter().any(own));
+    for c in first.into_iter().chain([next]) {
+        let mut digest = c.digest.clone();
+        digest.items.iter_mut().for_each(|i| i.text.clear());
+        all.push(Past { name: next.name.clone(), account: next.account.clone(), at: c.synced_at, digest });
+    }
+    let mut extra = all.iter().filter(|p| own(p)).count().saturating_sub(KEPT);
+    all.retain(|p| {
+        let drop = extra > 0 && own(p);
+        extra -= usize::from(drop);
+        !drop
+    });
+    host.write_atomic(&file(host, "history")?.with_extension("json"), &serde_json::to_vec(&all).map_err(|e| e.to_string())?)
+}
+
+/// The kept readings of the active character, oldest first.
+pub fn history(host: &dyn Host) -> Result<Value, String> {
+    let Some(c) = character(host)? else { return Ok(json!([])) };
+    let own = past(host)?.into_iter().filter(|p| p.name == c.name && p.account == c.account);
+    Ok(json!(own
+        .map(|p| {
+            let mut v = json!(p.digest);
+            v["at"] = json!(p.at);
+            v
+        })
+        .collect::<Vec<_>>()))
 }
 
 /// Where builds are read: an engine of its own when there is one, else the open build's, which is then put back.

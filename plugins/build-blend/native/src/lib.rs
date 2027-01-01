@@ -152,6 +152,16 @@ fn gain(host: &dyn Host, args: &Value) -> Result<Value, String> {
     Ok(json!(rows))
 }
 
+/// What each path adds to one stat of the open build, in that stat's own numbers.
+fn stat_gain(host: &dyn Host, args: &Value) -> Result<Value, String> {
+    let stat = text(args, "stat").ok_or("stat is required")?;
+    let paths: Vec<Vec<i64>> = args.get("paths").and_then(Value::as_array).ok_or("paths is required")?.iter().map(|p| ids(Some(p))).collect::<Result<_, _>>()?;
+    let targets: Vec<i64> = paths.iter().filter_map(|p| p.last().copied()).collect();
+    let dists: Vec<usize> = paths.iter().map(Vec::len).collect();
+    let scored = host.engine("score_nodes", json!({ "phase": "path", "stat": stat, "ids": targets, "dists": dists, "paths": paths }))?;
+    Ok(json!(scored["nodes"].as_array().into_iter().flatten().map(|n| json!({ "id": n["id"], "value": n["p"] })).collect::<Vec<_>>()))
+}
+
 /// The newest Path of Building release, whose data the next app update can carry.
 fn latest_data(host: &dyn Host) -> Result<Value, String> {
     let repo = match host.game() {
@@ -251,6 +261,8 @@ impl Plugin for BuildBlend {
             }
             "folder" => Ok(json!(folder::make(&folder::root(&args).ok_or("builds is required")?)?.to_string_lossy())),
             "gain" => gain(host, &args),
+            "stat_gain" => stat_gain(host, &args),
+            "history" => own::history(host),
             "latest_data" => latest_data(host),
             "toggle" => {
                 let id = id_of(&args)?;

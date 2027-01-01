@@ -1,16 +1,23 @@
 <script lang="ts">
   import Icon from "$lib/components/Icon.svelte";
-  import { engine } from "$lib/engine.svelte";
+  import { engine, type ItemInfo } from "$lib/engine.svelte";
   import { build } from "$lib/state/build.svelte";
   import { stripPobText } from "$lib/pobtext";
   import { gear, type Rival, type SlotRow } from "./gear.svelte";
-  import { hub } from "./hub.svelte";
+  import { hub, message } from "./hub.svelte";
   import Moves from "./Moves.svelte";
   import { bench } from "./bench.svelte";
   import MustHave from "./MustHave.svelte";
   import Share from "./Share.svelte";
   import { tip } from "./tip.svelte";
   import UniqueBrowser from "./UniqueBrowser.svelte";
+  import { goTo } from "$lib/state/tabs.svelte";
+  import Budget from "./Budget.svelte";
+  import { highlightPlan } from "./filter";
+  import ItemCheck from "./ItemCheck.svelte";
+  import { shopFor } from "./shop";
+  import { hasItem, mustHaves, type MustHave as Wanted } from "./steps";
+  import { wishItem } from "./targets";
 
   let open = $state<string | null>(null);
   $effect(() => {
@@ -27,6 +34,45 @@
   const title = (r: SlotRow) => (!r.verdict ? (r.rivals.length ? "Nothing to measure" : "No watched build has one") : r.later ? `Theirs is better once you can wear it` : TEXT[r.verdict]);
   const tally = $derived({ worse: gear.rows.filter((r) => r.verdict === "worse" && !r.later).length, even: gear.rows.filter((r) => r.verdict === "even").length, better: gear.rows.filter((r) => r.verdict === "better").length });
   const name = (r: SlotRow) => (r.mine ? stripPobText(r.mine.title ?? r.mine.name) : "Empty");
+  /** Affixes ticked for a search, by slot; the three most common you lack to begin with. */
+  let ticked = $state<Record<string, string[]>>({});
+  const aims = (r: SlotRow) => ticked[r.slot] ?? [...r.wanted].sort((a, b) => Number(a.have) - Number(b.have)).slice(0, 3).map((t) => t.kind);
+  const tick = (r: SlotRow, kind: string) => (ticked[r.slot] = aims(r).includes(kind) ? aims(r).filter((k) => k !== kind) : [...aims(r), kind]);
+  let searching = $state("");
+  async function search(r: SlotRow) {
+    searching = r.slot;
+    try {
+      await shopFor(wishItem(r.base, r.wanted.filter((t) => aims(r).includes(t.kind)).map((t) => t.line)), r.slot);
+    } catch (e) {
+      hub.problems = [`Trade search for ${r.label}: ${message(e)}`];
+    } finally {
+      searching = "";
+    }
+  }
+
+  let mine = $state.raw<ItemInfo[]>([]);
+  $effect(() => {
+    void build.rev;
+    void build.info?.generation;
+    void engine.getItems().then((r) => (mine = r.items), () => {});
+  });
+  /** What you work towards: your own endgame list, and what the ticked builds end with. */
+  const aimed = $derived<Wanted[]>([...new Map([...mustHaves(hub.watch ? hub.gearOf : [], null).items.filter((m) => m.unique), ...bench.goals].map((m) => [m.name, m])).values()]);
+  const buy = $derived(aimed.filter((m) => m.base && m.slot !== "Jewel" && !hasItem(mine, m)).map((m) => ({ name: m.name, slot: /^(Weapon|Ring|Charm|Flask)$/.test(m.slot) ? `${m.slot} 1` : m.slot, raw: m.text ?? `Rarity: ${m.unique ? "UNIQUE" : "RARE"}\n${m.unique ? m.name : "New Item"}\n${m.base}` })));
+  let filtering = $state(false);
+  async function filter() {
+    filtering = true;
+    try {
+      const worn = mine.filter((i) => i.baseName && i.rarity !== "UNIQUE").map((i) => i.baseName!);
+      const count = await highlightPlan(aimed.filter((m) => m.unique).map((m) => m.base), [...worn, ...aimed.filter((m) => !m.unique).map((m) => m.base), ...gear.rows.map((r) => r.base)]);
+      build.say(count ? `${count} item types of your plan now stand out in the loot filter. Press Save there to put it in the game.` : "Nothing in this plan is an item the loot filter knows.");
+      goTo("loot-filter");
+    } catch (e) {
+      hub.problems = [`Loot filter: ${message(e)}`];
+    } finally {
+      filtering = false;
+    }
+  }
   const tryOn = (r: SlotRow, v: Rival) => hub.edit(`${r.label}: ${stripPobText(v.item.name)}`, () => engine.equipItemRaw(v.item.text!, r.slot));
 </script>
 
@@ -35,6 +81,8 @@
     <button class={{ on: bench.items === "builds" }} onclick={() => (bench.items = "builds")}>What builds wear</button>
     <button class={{ on: bench.items === "all" }} onclick={() => (bench.items = "all")}>Every unique</button>
   </div>
+  <button class="btn sm side" disabled={filtering} title="Makes the loot filter highlight the uniques you work towards and the bases your plan and your watchlist wear. Rules you made yourself stay." onclick={filter}>{filtering ? "Setting up" : "Highlight my plan in the loot filter"}</button>
+  <ItemCheck />
   {#if bench.items === "all"}<UniqueBrowser />
   {:else if !hub.watch || !hub.on.length}
     <MustHave />
@@ -47,6 +95,9 @@
     <h3>Must have</h3>
     <p class="dim">What these builds share at each point of the game, most common first. Bold: at least half of them wear it. A tick means you have it.</p>
     <MustHave />
+    <h3>What it would cost</h3>
+    <p class="dim">Your endgame items and the uniques these builds end with, as far as you don't have them: the cheapest listing now, and what each does for you.</p>
+    <Budget wanted={buy} />
     <h3>Slot by slot</h3>
     <div class={["rows", { stale: gear.busy }]}>
       {#each gear.rows as r (r.slot)}
@@ -62,9 +113,11 @@
           </button>
           {#if on}
             <div class="more">
-              {#if r.missing.length}
-                <h4>What to look for</h4>
-                <ul>{#each r.missing as m (m.affix.kind)}<li>{m.affix.line} <Share n={m.by.length} of={hub.on.length} unit="builds" title={m.by.join("\n")} /></li>{/each}</ul>
+              {#if r.wanted.length}
+                <h4>What to aim for</h4>
+                <p class="dim">What these builds have here, at a middle roll. Green: yours has it. Tick what the search should ask for.</p>
+                <ul class="aims">{#each r.wanted as t (t.kind)}<li><label><input type="checkbox" checked={aims(r).includes(t.kind)} onchange={() => tick(r, t.kind)} /> <span class={{ got: t.have }}>{t.line}</span></label> <Share n={t.by.length} of={hub.on.length} unit="builds" title={hub.names(hub.on.filter((x) => t.by.includes(x.id)).map((x) => ({ label: x.label, ref: x })))} /></li>{/each}</ul>
+                <button class="btn sm" disabled={!!searching || !aims(r).length || !r.base} title="Opens the official trade site with these affixes, each at 70% of the roll shown or better" onclick={() => search(r)}>{searching === r.slot ? "Opening" : "Search trade for one like this"}</button>
               {/if}
               <h4>Their items on your build</h4>
               {#each r.rivals as v, i (i)}
@@ -86,6 +139,23 @@
 </div>
 
 <style>
+  .side {
+    margin-left: 12px;
+  }
+  .aims {
+    margin: 0 0 8px;
+    padding: 0;
+    list-style: none;
+  }
+  .aims label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .aims .got {
+    color: var(--ok);
+    font-weight: 700;
+  }
   .seg {
     display: inline-flex;
     overflow: hidden;
@@ -103,9 +173,6 @@
   .seg button.on {
     background: var(--bg-active);
     color: var(--fg-0);
-  }
-  .seg + :global(*) {
-    margin-top: 14px;
   }
   h3 {
     margin: 18px 0 4px;

@@ -9,7 +9,9 @@
   import { shop } from "./shop";
   import { family } from "./sockets";
   import type { MustHave } from "./steps";
+  import Moves from "./Moves.svelte";
   import { tip } from "./tip.svelte";
+  import { worth } from "./worth.svelte";
 
   type Row = ItemDbRow & { req?: { level?: number } };
   const PAGE = 60;
@@ -17,7 +19,7 @@
   let query = $state("");
   let type = $state("");
   let ready = $state(false);
-  let sort = $state<"level" | "late" | "name">("name");
+  let sort = $state<"gain" | "level" | "late" | "name">("name");
   let most = $state(PAGE);
   let rows = $state.raw<Row[]>([]);
   let types = $state.raw<{ type: string; count: number }[]>([]);
@@ -39,7 +41,17 @@
   const many = (s: string) => /^(Ring|Flask|Charm)/.test(s);
   const my = $derived(build.info?.level ?? 1);
   const need = (r: Row) => r.req?.level ?? 1;
-  const found = $derived(rows.filter((r) => !ready || need(r) <= my).sort((a, b) => (sort === "level" ? need(a) - need(b) : sort === "late" ? need(b) - need(a) : 0) || a.name.localeCompare(b.name)));
+  const found = $derived(rows.filter((r) => !ready || need(r) <= my).sort((a, b) => (sort === "gain" ? scoreOf(b) - scoreOf(a) : sort === "level" ? need(a) - need(b) : sort === "late" ? need(b) - need(a) : 0) || a.name.localeCompare(b.name)));
+  const scoreOf = (r: Row) => worth.by[short(r)]?.score ?? -99;
+  // Sorting by gain needs every match tried, and there it starts with what the slot and search leave over.
+  $effect(() => {
+    void build.rev;
+    void build.info?.generation;
+    if (sort !== "gain") return;
+    const list = rows.filter((r) => r.type !== "Jewel" && (!ready || need(r) <= my)).slice(0, 250);
+    const t = setTimeout(() => worth.want(list.map((r) => ({ name: short(r), slot: bench.slot || undefined, text: async () => (await engine.itemDbRaw("unique", r.name)).raw }))), 250);
+    return () => clearTimeout(t);
+  });
   const short = (r: Row) => r.name.split(",")[0]!.trim();
   const slotOf = (r: Row) => r.slot ?? (r.type === "Charm" || r.type === "Flask" || r.type === "Ring" ? `${r.type} 1` : r.type);
 
@@ -58,10 +70,10 @@
   <label>Slot <select class="select sm" bind:value={bench.slot} onchange={() => { type = ""; most = PAGE; }}><option value="">Any</option>{#each SLOTS as s (s)}<option value={s}>{many(s) ? family(s) : s}</option>{/each}</select></label>
   <label>Type <select class="select sm" bind:value={type} onchange={() => (most = PAGE)}><option value="">Any</option>{#each types as t (t.type)}<option value={t.type}>{t.type} ({t.count})</option>{/each}</select></label>
   <input class="input" placeholder="Search names and stats" aria-label="Search uniques" bind:value={query} oninput={() => (most = PAGE)} />
-  <label>Sort <select class="select sm" bind:value={sort}><option value="name">Name</option><option value="level">Earliest first</option><option value="late">Latest first</option></select></label>
+  <label>Sort <select class="select sm" bind:value={sort}><option value="name">Name</option><option value="gain">Best for me</option><option value="level">Earliest first</option><option value="late">Latest first</option></select></label>
   <label><input type="checkbox" bind:checked={ready} /> Only what level {my} can wear</label>
 </div>
-<p class="dim">{found.length} {found.length === 1 ? "unique" : "uniques"}. Drag one onto a gear slot, or press Try on. The star keeps it with your endgame items.</p>
+<p class="dim">{found.length} {found.length === 1 ? "unique" : "uniques"}. Drag one onto a gear slot, or press Try on. The star keeps it with your endgame items.{#if sort === "gain" && worth.left} Trying them on your build, {worth.left} to go.{/if}</p>
 
 <div class="tiles">
   {#each found.slice(0, most) as r (r.name)}
@@ -70,6 +82,7 @@
       <div class="text">
         <b role="note" onmouseenter={(e) => tip.show(e, () => engine.itemTooltip({ db: "unique", name: r.name }))} onmouseleave={tip.hide}>{short(r)}</b>
         <small>{r.baseName} · <span class={{ warn: need(r) > my }}>level {need(r)}</span></small>
+        {#if worth.by[short(r)]}<Moves list={worth.by[short(r)]!.moves} most={3} />{/if}
         <ul>{#each r.mods.slice(0, 3) as m, i (i)}<li>{m}</li>{/each}</ul>
         <div class="end">
           <button class={["btn sm ghost icon star", { on: bench.isGoal({ name: short(r) }) }]} title="Keep it with my endgame items" aria-label={`Keep ${short(r)} with my endgame items`} aria-pressed={bench.isGoal({ name: short(r) })} onclick={() => run(async () => bench.setGoal(await goal(r)))}><Icon name="star-fill" size={12} /></button>

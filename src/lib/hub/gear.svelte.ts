@@ -1,5 +1,6 @@
 import { engine, type ItemInfo, type ItemPreview, type SlotInfo } from "$lib/engine.svelte";
 import { build } from "$lib/state/build.svelte";
+import { targets, type Target } from "./targets";
 import { hub, message, type Move, moves, type Numbers } from "./hub.svelte";
 import { affixes, change, isWish, verdict, type Affix, type Verdict } from "./levels";
 import type { GearUse, Reference } from "./types";
@@ -17,11 +18,16 @@ export type SlotRow = {
   later: boolean;
   /** Affixes at least one rival has here and mine lacks, most common first. */
   missing: { affix: Affix; by: string[]; weight: number }[];
+  /** What good builds share in this slot, yours or not, to aim for. */
+  wanted: Target[];
+  /** The base to search with: yours, or the one most of them wear. */
+  base: string;
 };
 
 const ORDER = ["Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Belt", "Amulet", "Ring 1", "Ring 2", "Ring 3", "Flask 1", "Flask 2", "Charm 1", "Charm 2", "Charm 3"];
 const RESISTS = ["FireResist", "ColdResist", "LightningResist", "ChaosResist"];
 
+export { scoreOf, deltaMoves };
 /** Damage and toughness count the same; a resist only counts below its cap, where it is worth the most. */
 function scoreOf(p: ItemPreview): number {
   let score = change(p.delta.CombinedDPS) + change(p.delta.TotalEHP);
@@ -43,9 +49,14 @@ class Gear {
   private seq = 0;
   private done = "";
 
-  async load() {
+  private job: Promise<void> = Promise.resolve();
+  /** Resolves once the rows are those of the build as it is, also when they were being measured already. */
+  load(): Promise<void> {
     const key = `${build.info?.generation}:${build.rev}:${hub.watch}:${hub.on.map((r) => `${r.id}@${r.modified}*${hub.stars ? r.rank : 1}`).join()}`;
-    if (this.done === key) return;
+    if (this.done !== key) this.job = this.measure(key);
+    return this.job;
+  }
+  private async measure(key: string) {
     this.done = key;
     const seq = ++this.seq;
     this.busy = true;
@@ -111,7 +122,12 @@ class Gear {
         }
       }
     }
+    const bases = new Map<string, number>();
+    for (const r of rivals) if (r.item.base && !r.wish) bases.set(r.item.base, (bases.get(r.item.base) ?? 0) + 1);
+    const common = [...bases].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
     return {
+      wanted: targets(rivals.map((r) => ({ id: r.ref.id, rank: hub.stars ? r.ref.rank : 1, item: r.item })), mine?.raw ?? ""),
+      base: common || mine?.baseName || "",
       slot: s.slot,
       label: s.label ?? s.slot,
       mine,

@@ -8,7 +8,9 @@
   import { shop } from "./shop";
   import { hasItem, mustHaves, STEPS, type MustHave } from "./steps";
   import Share from "./Share.svelte";
+  import Moves from "./Moves.svelte";
   import { tip } from "./tip.svelte";
+  import { worth } from "./worth.svelte";
 
   /** Only the part for the level the build is at, and the endgame. */
   let { now = false }: { now?: boolean } = $props();
@@ -30,6 +32,14 @@
     void engine.getItems().then((r) => (mine = r.items), () => {});
   });
   const have = (m: MustHave) => hasItem(mine, m);
+  // What each unique you lack would do for you, tried on your build.
+  $effect(() => {
+    void build.rev;
+    void build.info?.generation;
+    const list = parts.flatMap((p) => p.items).filter((m) => m.unique && m.text && m.slot !== "Jewel" && !have(m));
+    const t = setTimeout(() => worth.want(list.map((m) => ({ name: m.name, slot: slotOf(m), text: () => m.text! }))), 200);
+    return () => clearTimeout(t);
+  });
   let finding = $state("");
   async function find(m: MustHave) {
     finding = m.name;
@@ -60,6 +70,7 @@
           <span class="tick" aria-label={got ? "You have it" : "You don't have it"}>{got ? "✓" : ""}</span>
           <span class={["item", { unique: m.unique }]} role="note" onmouseenter={(e) => m.text && tip.item(e, m.text, slotOf(m))} onmouseleave={tip.hide}>{stripPobText(m.name)}</span>
           <small>{m.slot}</small>
+          {#if !now && !got && worth.by[m.name]}<Moves list={worth.by[m.name]!.moves} most={2} none="" />{/if}
           {#if p.of}<Share n={m.by.length} of={p.of} title={hub.names(builds.filter((b) => m.by.includes(b.id)).map((b) => ({ label: b.label, ref: b })))} />{/if}
           <button class={["btn sm ghost icon star", { on: bench.isGoal(m) }]} aria-pressed={bench.isGoal(m)} title={bench.isGoal(m) ? "Take it off my endgame items" : "Keep it with my endgame items"} aria-label={`Keep ${m.name} with my endgame items`} onclick={() => bench.setGoal(m)}><Icon name="star-fill" size={12} /></button>
           <span class="do">{#if !got && m.base}<button class="btn sm ghost" disabled={!!finding} title="Opens a search for it on the official trade site" onclick={() => find(m)}>{finding === m.name ? "Opening" : "Trade"}</button>{/if}

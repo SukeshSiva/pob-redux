@@ -7,6 +7,8 @@
   import { game } from "$lib/state/game.svelte";
   import { goTo } from "$lib/state/tabs.svelte";
   import GemChip from "./GemChip.svelte";
+  import Goals from "./Goals.svelte";
+  import History from "./History.svelte";
   import ComingUp from "./ComingUp.svelte";
   import { hub } from "./hub.svelte";
   import MainSkill from "./MainSkill.svelte";
@@ -70,6 +72,10 @@
       <ComingUp />
     </section>
     <section>
+      <h2>Goals</h2>
+      <Goals />
+    </section>
+    <section>
       <div class="h"><h2>Skill tree</h2><button class="btn sm ghost" onclick={() => goTo("tree")}>Open</button></div>
       <div class="tree"><MiniTree /></div>
     </section>
@@ -94,6 +100,12 @@
         </div>
       {:else}<p class="dim">No skill gems yet.</p>{/each}
     </section>
+    {#if hub.character}
+      <section>
+        <h2>What changed on {hub.character.name}</h2>
+        <History />
+      </section>
+    {/if}
     </div>
   </div>
 </div>

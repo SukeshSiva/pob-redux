@@ -127,6 +127,7 @@ class OverlaysStore {
   configs = $state<Record<OverlayKind, OverlayConfig>>({
     gear: defaultConfig("gear"),
     skills: defaultConfig("skills"),
+    next: defaultConfig("next"),
   });
   hotkey = $state<string | null>(null);
   hotkeys = $state<OverlayHotkeys>(loadHotkeys());
@@ -147,7 +148,7 @@ class OverlaysStore {
     if (snap.hotkeys) this.hotkeys = snap.hotkeys;
     if (snap.hotkeyErrors) this.hotkeyErrors = snap.hotkeyErrors;
     const next = { ...this.configs };
-    for (const kind of ["gear", "skills"] as const) {
+    for (const kind of ["gear", "skills", "next"] as const) {
       const incoming = snap.overlays?.[kind];
       if (incoming) next[kind] = incoming;
     }

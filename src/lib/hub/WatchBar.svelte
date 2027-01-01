@@ -1,7 +1,7 @@
 <script lang="ts">
   import { build } from "$lib/state/build.svelte";
   import { goTo } from "$lib/state/tabs.svelte";
-  import { WEATHER } from "$lib/tree/scene";
+  import { PAIR, WEATHER, weather } from "$lib/tree/scene";
   import { hub } from "./hub.svelte";
   import { STEPS, type StepMode } from "./steps";
   import type { Reference } from "./types";
@@ -17,6 +17,7 @@
     world.set([]);
     hub.only(id);
   }
+  const colour = (t: number) => `rgb(${weather(t, PAIR)})`;
   const my = $derived(build.info?.level ?? 1);
 </script>
 
@@ -47,8 +48,17 @@
         {#if view === "tree"}
           <div class="seg" role="group" aria-label="How the tree shows the watchlist">
             <button class={{ on: hub.look === "heat" }} title="Lines and passives coloured by how many builds take them, with yours ringed" onclick={() => hub.setLook("heat")}>Heatmap</button>
+            <button class={{ on: hub.look === "pair" }} title="Two builds on one tree, each in its own colour, and white where they agree" onclick={() => hub.setLook("pair")}>Two builds</button>
             <button class={{ on: hub.look === "counts" }} title="The game's tree, with how many builds take each passive written on it" onclick={() => hub.setLook("counts")}>Build counts</button>
           </div>
+        {/if}
+        {#if view === "tree" && hub.look === "pair"}
+          {#each [0, 1] as const as at (at)}
+            <label class="lvl"><i class="sw" style:background={colour(at)}></i>
+              <select class="select sm" aria-label={at ? "Second build" : "First build"} value={hub.pairOf[at]} onchange={(e) => hub.setPair(at, Number(e.currentTarget.value))}>{#each hub.pairs as p (p.id)}<option value={p.id}>{p.label}</option>{/each}</select>
+            </label>
+          {/each}
+          <span class="legend"><i class="sw" style:background={colour(0.5)}></i> both</span>
         {/if}
         <div class="steps">
           <select class="select sm" aria-label="How to split the builds" title="Every build is split the same way, whatever parts its author made" value={hub.steps} onchange={(e) => hub.setSteps(e.currentTarget.value as StepMode)}>
@@ -74,7 +84,7 @@
           <label class="lvl" title="Draws your own passives in white on top, with the other builds faded back"><input type="checkbox" checked={hub.markMine} onchange={(e) => hub.setMark("mine", e.currentTarget.checked)} /> <span class="mine">Where I am</span></label>
           <label class="lvl" title="Draws the passives worth taking next in blue: the ones in the list on the right, tested on your build"><input type="checkbox" checked={hub.markNext} onchange={(e) => hub.setMark("next", e.currentTarget.checked)} /> <span class="next">AI suggested</span></label>
         {/if}
-        {#if view === "tree" && hub.heat && !hub.markMine}<span class="legend"><i class="me"></i> yours</span>
+        {#if view === "tree" && hub.heat && !hub.heat.ramp && !hub.markMine}<span class="legend"><i class="me"></i> yours</span>
         {:else if view === "tree" && hub.single}<span class="legend"><i class="g"></i> only they take it <i class="r"></i> only you take it</span>{/if}
         {#if view === "tree" && others}<span class="dim">{others} not shown: older tree or no passives</span>{/if}
       </div>
@@ -206,6 +216,14 @@
     border-color: var(--own);
     background: var(--bg-3);
     color: var(--fg-0);
+  }
+  .sw {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+  }
+  .lvl .select {
+    max-width: 190px;
   }
   .min {
     flex: 1 1 260px;

@@ -9,6 +9,7 @@
   import { enhance } from "./enhance.svelte";
   import GemChip from "./GemChip.svelte";
   import { hub } from "./hub.svelte";
+  import { overlays } from "$lib/state/overlays.svelte";
 
   data.use("gear");
   const c = $derived(hub.character!);
@@ -69,6 +70,7 @@
     </div>
     <div class="numbers">{#each RES as [label, key, colour] (key)}<div><small>{label}</small><b class="num res" style:color={`var(${colour})`}>{stat(key)}%</b></div>{/each}</div>
     <button class="btn sm" disabled={!!hub.busy || !!enhance.step} title="Makes a build from your character as it is now, then tries gems and passives on it and keeps what measures better" onclick={() => enhance.improveNow()}>Improve what I have now</button>
+    <button class={["btn sm", { on: overlays.isOpen("next") }]} aria-pressed={overlays.isOpen("next")} title="A small window that stays over the game and says what to do next. The game has to run in a window or borderless." onclick={() => (overlays.isOpen("next") ? overlays.close("next") : overlays.open("next"))}>{overlays.isOpen("next") ? "Close the small window" : "Show my next step over the game"}</button>
 
     {#if planning}
       <section>
