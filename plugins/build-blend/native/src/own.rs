@@ -28,6 +28,9 @@ pub struct Character {
     /// Read since the app measures the strongest skill; before that it was whichever the game listed first.
     #[serde(default)]
     pub strongest: bool,
+    /// Measured against a boss of the character's level; before that it was PoB's level 82 one.
+    #[serde(default)]
+    pub near: bool,
 }
 
 impl Character {
@@ -120,13 +123,13 @@ pub fn sync(host: &dyn Host, work: &Work, args: &Value) -> Result<(), String> {
     let account = text(args, "account");
     let mut all = characters(host)?;
     let at = all.list.iter().position(|c| c.name == name && (c.account.is_none() || c.account.as_deref() == account));
-    let next = match at.map(|i| &all.list[i]).filter(|c| c.data == data && c.strongest) {
+    let next = match at.map(|i| &all.list[i]).filter(|c| c.data == data && c.strongest && c.near) {
         Some(c) => Character { synced_at: now(), account: account.map(str::to_string), ..c.clone() },
         None => {
             // The game lists skills in any order, and PoB would measure the first: a dash, as likely as not.
             let xml = work.import("import_character", json!({ "data": data, "name": name, "account": account }))?;
             let digest = digest::reference(work.engine(), json!({ "xml": xml, "label": name }))?;
-            Character { name: name.into(), account: account.map(str::to_string), synced_at: now(), data: data.into(), xml, digest, strongest: true }
+            Character { name: name.into(), account: account.map(str::to_string), synced_at: now(), data: data.into(), xml, digest, strongest: true, near: true }
         }
     };
     if let Some(builds) = root(args) {
@@ -151,6 +154,8 @@ struct Past {
     account: Option<String>,
     at: u64,
     digest: Digest,
+    #[serde(default)]
+    near: bool,
 }
 
 fn past(host: &dyn Host) -> Result<Vec<Past>, String> {
@@ -164,17 +169,25 @@ fn past(host: &dyn Host) -> Result<Vec<Past>, String> {
 
 /// Adds a reading to the character's history when it is not the same build as the one before.
 fn remember(host: &dyn Host, before: Option<&Character>, next: &Character) -> Result<(), String> {
-    if before.is_some_and(|b| b.digest.same_build(&next.digest)) {
+    let same = before.is_some_and(|b| b.digest.same_build(&next.digest));
+    if same && before.is_some_and(|b| b.near == next.near) {
         return Ok(());
     }
     let mut all = past(host)?;
     let own = |p: &Past| p.name == next.name && p.account == next.account;
+    if same {
+        // The same build measured anew: the last reading takes the new numbers, so the next change is not mistaken for a jump.
+        let Some(last) = all.iter_mut().rev().find(|p| own(p)) else { return Ok(()) };
+        last.digest.stats.clone_from(&next.digest.stats);
+        last.near = next.near;
+        return host.write_atomic(&file(host, "history")?.with_extension("json"), &serde_json::to_vec(&all).map_err(|e| e.to_string())?);
+    }
     // The first change is only worth something next to what was there before it.
     let first = before.filter(|_| !all.iter().any(own));
     for c in first.into_iter().chain([next]) {
         let mut digest = c.digest.clone();
         digest.items.iter_mut().for_each(|i| i.text.clear());
-        all.push(Past { name: next.name.clone(), account: next.account.clone(), at: c.synced_at, digest });
+        all.push(Past { name: next.name.clone(), account: next.account.clone(), at: c.synced_at, digest, near: c.near });
     }
     let mut extra = all.iter().filter(|p| own(p)).count().saturating_sub(KEPT);
     all.retain(|p| {
@@ -190,7 +203,10 @@ pub fn history(host: &dyn Host) -> Result<Value, String> {
     let Some(c) = character(host)? else { return Ok(json!([])) };
     let own = past(host)?.into_iter().filter(|p| p.name == c.name && p.account == c.account);
     Ok(json!(own
-        .map(|p| {
+        .map(|mut p| {
+            if !p.near {
+                p.digest.stats.retain(|s| s.stat != "CombinedDPS" && s.stat != "TotalEHP");
+            }
             let mut v = json!(p.digest);
             v["at"] = json!(p.at);
             v
@@ -238,6 +254,9 @@ pub fn borrow(host: &dyn Host, method: &str, params: Value) -> Result<String, St
 /// A character's damage is measured on the skill that hits hardest. A guide's is settled by its title, in `digest::measured`.
 fn strongest(host: &dyn Host, method: &str) -> Result<(), String> {
     if method == "import_character" {
+        if host.game() == Game::Poe2 {
+            host.engine("set_enemy", json!({ "boss": "Boss" }))?;
+        }
         host.engine("skill_damage", json!({ "pick": true }))?;
     }
     Ok(())
@@ -481,4 +500,31 @@ pub fn new_plan(host: &dyn Host, builds: &Path, args: &Value) -> Result<Value, S
     })?;
     out.write_all(xml.as_bytes()).map_err(|e| e.to_string())?;
     Ok(json!({ "path": path.to_string_lossy() }))
+}
+
+/// The numbers of saved builds, each opened on an engine of its own, so that all of them are measured the same way, against the `boss` named. Empty without such an engine.
+pub fn measure(work: &Work, args: &Value) -> Result<Value, String> {
+    let builds = root(args).ok_or("builds is required")?;
+    let Some(engine) = work.aside() else { return Ok(json!({})) };
+    let mut out = serde_json::Map::new();
+    for path in args["paths"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        if !Path::new(path).starts_with(&builds) || path.contains("..") {
+            continue;
+        }
+        let read = || -> Result<Value, String> {
+            engine.engine("load_build_file", json!({ "path": path }))?;
+            if let Some(boss) = text(args, "boss") {
+                engine.engine("set_enemy", json!({ "boss": boss }))?;
+            }
+            let stats = engine.engine("get_overview_stats", json!({ "fields": args["fields"] }))?["stats"].take();
+            let panel = engine.engine("panel_damage", json!({}))?;
+            Ok(json!({ "stats": stats, "panel": panel["damage"], "boss": panel["boss"], "level": panel["level"] }))
+        };
+        // One damaged file leaves the others comparable.
+        if let Ok(found) = read() {
+            out.insert(path.to_string(), found);
+        }
+    }
+    engine.engine("new_build", json!({}))?;
+    Ok(Value::Object(out))
 }

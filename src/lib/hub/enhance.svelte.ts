@@ -3,6 +3,7 @@ import { build } from "$lib/state/build.svelte";
 import { loadTree } from "$lib/tree/load";
 import { hub, message, moves, same, type Move, type Numbers } from "./hub.svelte";
 import { rankNext } from "./next.svelte";
+import { versions } from "./numbers.svelte";
 import type { Plan } from "./types";
 import { mainWhy, passiveWhy, spiritLeftOut, spiritWhy, supportLeftOut, supportOutvoted, supportWhy } from "./why";
 import { net } from "./swaps";
@@ -11,7 +12,7 @@ export type Kind = "aim" | "support" | "spirit" | "passive";
 /** `gem` and `was` name what came in and what it took the place of, for their pictures. */
 export type Reason = { what: string; why: string; moves: Move[]; kind?: Kind; gem?: string; was?: string };
 /** `skill` is what damage was measured on; `left` is what was tried and not kept. */
-export type Report = { at: number; from: string; total: Move[]; reasons: Reason[]; skill?: string; left?: { what: string; why: string; gem?: string }[]; start?: Numbers; end?: Numbers; /** The character's level when it started from that and not from your version. */ level?: number; stopped?: boolean; goal?: Goal };
+export type Report = { at: number; from: string; total: Move[]; reasons: Reason[]; skill?: string; left?: { what: string; why: string; gem?: string }[]; start?: Numbers; end?: Numbers; /** The character's level when it started from that and not from your version. */ level?: number; stopped?: boolean; goal?: Goal; /** Measured against a boss of the character's level, not PoB's endgame one. */ near?: boolean };
 /** What it does, in order. */
 export const STAGES: { kind: Kind; name: string; about: string }[] = [
   { kind: "aim", name: "Find your main skill", about: "Measures each skill and works on the one that hits hardest" },
@@ -56,6 +57,14 @@ class Enhance {
   private key = (p: Plan) => [hub.owner, p.project, p.name].filter(Boolean).join("/");
   // Before a version could have several, its one report was kept under the version's own name.
   reportOf = (p: Plan): Report | null => this.reports[this.key(p)] ?? (p.name.endsWith(" (AI enhanced)") ? (this.reports[this.key({ ...p, name: p.name.slice(0, -14) })] ?? null) : null);
+  /** What an AI version has over the version it came from: as measured now, else as noted when it was made. */
+  gained(a: Plan, base: Plan | null | undefined): Move[] {
+    const [from, to] = [base && versions.of(base), versions.of(a)];
+    if (from?.Life && to?.Life) return moves(from, to).filter((m) => ["Damage", "Toughness", "Life"].includes(m.label));
+    const r = this.reportOf(a);
+    // Older notes were measured on another enemy, so their shares are off.
+    return r?.near ? r.total : [];
+  }
   readonly report = $derived(hub.enhanced && hub.plan ? this.reportOf(hub.plan) : null);
   readonly stale = $derived(!!this.report && !this.report.level && !!hub.base && hub.base.modified > this.report.at);
 
@@ -114,7 +123,7 @@ class Enhance {
       const last = await this.numbers();
       await build.save();
       await hub.reloadPlans();
-      this.reports = { ...this.reports, [this.key(made)]: { at: Date.now(), from: base.name, total: moves(first, last), reasons, skill, left, start: first, end: last, level: from === "character" ? hub.character?.level : undefined, stopped: this.stopped, goal: this.goal } };
+      this.reports = { ...this.reports, [this.key(made)]: { at: Date.now(), from: base.name, total: moves(first, last), reasons, skill, left, start: first, end: last, level: from === "character" ? hub.character?.level : undefined, stopped: this.stopped, goal: this.goal, near: true } };
       localStorage.setItem(KEY, JSON.stringify(this.reports));
     } catch (e) {
       hub.problems = [message(e)];

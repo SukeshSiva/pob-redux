@@ -10,7 +10,7 @@
 {#if hub.attacks.length}
   <span class="main">
     <label>Damage of <select class="select sm" disabled={build.busy > 0} value={String(hub.attacks.find((a) => a.main)?.index ?? "")} onchange={(e) => hub.setMain(Number(e.currentTarget.value))}>
-      {#each hub.attacks as a (a.index)}<option value={String(a.index)}>{gameLocale.gem(a.name)}{hub.power[a.index] ? `, ${n(hub.power[a.index]!)}` : ""}</option>{/each}
+      {#each hub.attacks as a (a.index)}<option value={String(a.index)}>{gameLocale.gem(a.name)}{(a.main && hub.now.CombinedDPS) || hub.power[a.index] ? `, ${n((a.main && hub.now.CombinedDPS) || hub.power[a.index]!)}` : ""}</option>{/each}
     </select></label>
     {#if hub.attacks.length > 1}<button class="btn sm ghost" disabled={build.busy > 0} title="Tries each of your skills and picks the one that hits hardest" onclick={() => hub.strongest()}>Find strongest</button>{/if}
   </span>

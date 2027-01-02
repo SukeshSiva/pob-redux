@@ -12,6 +12,7 @@
   import ComingUp from "./ComingUp.svelte";
   import { hub } from "./hub.svelte";
   import MainSkill from "./MainSkill.svelte";
+  import Measured from "./Measured.svelte";
   import MiniTree from "./MiniTree.svelte";
   import MustHave from "./MustHave.svelte";
   import NextPicks from "./NextPicks.svelte";
@@ -73,6 +74,7 @@
     {#each resists as [label, key, colour] (key)}<div class="stat" style:--tone={`var(${colour})`}><small>{label}</small><b class="num" style:color={`var(${colour})`}>{n(data.n(key))}%</b></div>{/each}
   </div>
   <MainSkill />
+  <Measured change={false} />
   <Standing items={data.items} />
 
   <div class="cols">

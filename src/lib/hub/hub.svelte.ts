@@ -563,7 +563,7 @@ class Hub {
     const nodes = new Set(build.tree?.allocatedNodes ?? []);
     const gems = JSON.stringify((build.skills?.socketGroups ?? []).map((g) => [g.enabled, g.gems.map((x) => [x.nameSpec, x.level, x.quality, x.enabled])]));
     const gear = JSON.stringify((items?.slots ?? []).map((s) => s.itemId));
-    this.weighSkills(`${build.info.generation}:${gems}:${gear}`);
+    this.weighSkills(`${build.info.generation}:${gems}:${gear}:${Math.round(numbers.CombinedDPS ?? 0)}`);
     const before = this.last;
     const what = this.label;
     this.label = null;
@@ -671,7 +671,7 @@ class Hub {
       .filter((g) => g.enabled && !g.mercenary && g.duplicateOf === undefined && g.gems.some((x) => !x.support && x.enabled && this.facts[x.nameSpec ?? ""]?.kind !== "spirit"))
       .map((g) => ({ index: g.index, main: g.isMainSkill, name: g.gems.find((x) => !x.support)?.nameSpec ?? g.displayLabel ?? `Skill ${g.index}` })),
   );
-  /** What each skill deals when damage is measured on it, by group. Filled a moment after gems change. */
+  /** What each skill deals when damage is measured on it, by group. Filled a moment after the damage changes, be it by gems, gear, passives or who you fight. */
   power = $state.raw<Record<number, number>>({});
   private powerFor = "";
   private powerTimer: ReturnType<typeof setTimeout> | undefined;

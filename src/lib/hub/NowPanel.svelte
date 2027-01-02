@@ -10,6 +10,7 @@
   import { enhance } from "./enhance.svelte";
   import GemChip from "./GemChip.svelte";
   import { hub } from "./hub.svelte";
+  import { versions } from "./numbers.svelte";
   import { overlays } from "$lib/state/overlays.svelte";
   import { itemDrag } from "$lib/item-drag.svelte";
 
@@ -24,7 +25,11 @@
     const min = Math.max(0, Math.round((clock - c.syncedAt) / 60_000));
     return min < 1 ? "just now" : min < 60 ? `${min} min ago` : formatDate(c.syncedAt);
   });
-  const stat = (key: string) => formatNumber(c.stats.find((s) => s.stat === key)?.value ?? 0, { maximumFractionDigits: 0 });
+  $effect(() => {
+    if (!hub.busy && !enhance.step) void versions.loadCharacter();
+  });
+  const live = $derived(versions.character);
+  const stat = (key: string) => formatNumber((live?.stats as Record<string, number> | undefined)?.[key] || (c.stats.find((s) => s.stat === key)?.value ?? 0), { maximumFractionDigits: 0 });
   const RES = [["Fire", "FireResist", "--c-fire"], ["Cold", "ColdResist", "--c-cold"], ["Lightning", "LightningResist", "--c-lightning"], ["Chaos", "ChaosResist", "--c-chaos"]] as const;
 
   // What stands between the character and the open build, so it can be followed in the game.
@@ -78,6 +83,7 @@
       <div style:--tone="var(--c-physical)"><small>Toughness</small><b class="num">{stat("TotalEHP")}</b></div>
       <div style:--tone="var(--c-life)"><small>Life</small><b class="num">{stat("Life")}</b></div>
     </div>
+    {#if live?.panel}<p class="dim" title="No enemy armour or resistances, the way the skill panel in the game counts. If the game says something far off, the app is missing something.">{c.mainSkill ?? "Your main skill"} in the game's skill panel: about <b class="num">{formatNumber(live.panel, { maximumFractionDigits: 0 })}</b></p>{/if}
     <div class="numbers">{#each RES as [label, key, colour] (key)}<div><small>{label}</small><b class="num res" style:color={`var(${colour})`}>{stat(key)}%</b></div>{/each}</div>
     <button class="btn sm" disabled={!!hub.busy || !!enhance.step} title={`Makes an AI version from your character as it is now${hub.base ? ` and puts it under ${hub.base.name}` : ""}`} onclick={() => enhance.improveNow()}>Improve what I have now</button>
     <button class={["btn sm", { on: overlays.isOpen("next") }]} aria-pressed={overlays.isOpen("next")} title="A small window that stays over the game and says what to do next. The game has to run in a window or borderless." onclick={() => (overlays.isOpen("next") ? overlays.close("next") : overlays.open("next"))}>{overlays.isOpen("next") ? "Close the small window" : "Show my next step over the game"}</button>
@@ -114,7 +120,7 @@
         {#each c.items as i (i.slot)}<div class="item"><small>{i.slot}</small><button class={["link", i.rarity.toLowerCase()]} onclick={() => card.open({ name: stripPobText(i.name).split(",")[0]!, base: i.base || null, unique: /UNIQUE|RELIC/.test(i.rarity), slot: i.slot, text: i.text })}>{i.name.split(",")[0]}</button></div>{/each}
       </section>
     {:else}
-      <p class="dim">{c.nodes.length} passives taken in the game.</p>
+      <p class="dim">{c.nodes.length} passives active in the game, free and starting ones included.</p>
     {/if}
   </aside>
 {/if}

@@ -264,6 +264,7 @@ impl Plugin for BuildBlend {
             "gain" => gain(host, &args),
             "stat_gain" => stat_gain(host, &args),
             "history" => own::history(host),
+            "measure" => own::measure(&work, &args),
             "latest_data" => latest_data(host),
             "loot" => loot::look(host, &args),
             "loot_save" => loot::save(host, &args),

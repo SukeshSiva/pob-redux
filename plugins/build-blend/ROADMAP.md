@@ -184,13 +184,25 @@ Asked for on 1 January 2027.
 - [x] Lua collects sooner, so the same work settles at about 570 MB where it took 735
 - [x] Lighter on the PC: unused memory goes back after a moment of calm
 
-## 6. Only play can prove
+## 6. Numbers you can trust (1.3.1)
+
+Asked for on 2 January 2027.
+
+- [x] Your own builds are measured against a boss of your level. Path of Building's default is a level 82 endgame boss, whose
+  armour halved a level 50 character's hits. An endgame boss can still be picked under What you fight
+- [x] Next to it, what the game's own skill panel should say, so the two can be held against each other
+- [x] Your version and all AI versions in one chart, measured anew and against the same enemy
+- [x] Picking an endgame boss is remembered with the build, which Path of Building itself does not do
+- [x] History keeps readings from before this apart, so the new way to measure does not look like a jump in damage
+
+## 7. Only play can prove
 
 Built and tested outside the game. These need a look while playing:
 
 - Whether the game picks up a changed build file while it runs, or only when the Build Planner is opened again
 - The small window over the game. The game has to run windowed or borderless for it to be seen
 - The loot filter in the game after Add to my item filter
+- Whether the game's skill panel agrees with the number the app gives for it
 - How much memory the page lets go of while the game is in front. It is told to; the effect is not measured yet
 
 ## Not planned

@@ -5,6 +5,8 @@
   import { enhance } from "./enhance.svelte";
   import { hub, moves, type Numbers } from "./hub.svelte";
   import MainSkill from "./MainSkill.svelte";
+  import { versions } from "./numbers.svelte";
+  import Measured from "./Measured.svelte";
   import Moves from "./Moves.svelte";
   import MyGear from "./MyGear.svelte";
   import MyGems from "./MyGems.svelte";
@@ -29,6 +31,9 @@
   /** Against the character as last read from the game. */
   const total = $derived.by(() => {
     const was = Object.fromEntries((hub.character?.stats ?? []).map((s) => [s.stat, s.value])) as Numbers;
+    // Without these the two could be about different enemies.
+    if (!versions.character?.stats.Life) return null;
+    Object.assign(was, versions.character.stats);
     if (hub.inGame || !was.CombinedDPS) return null;
     const known = Object.fromEntries(Object.entries(hub.now).filter(([k]) => k in was));
     return moves(was, known).filter((m) => [other ? "" : "Damage", "Toughness", "Life"].includes(m.label));
@@ -77,6 +82,7 @@
     <div style:--tone="var(--c-life)"><small>Life</small><b class="num">{big(hub.now.Life)}</b></div>
   </section>
   <MainSkill />
+  <Measured />
   {#if total}<div class="line"><small>Against your character now</small><Moves list={total} none="the same" />{#if other}<small>Damage is left out: this one is about {other.own}, and your character's is about {other.theirs}.</small>{/if}</div>{/if}
 
   {#if !hub.inGame}<AiVersions />{/if}

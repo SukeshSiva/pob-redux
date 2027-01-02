@@ -39,6 +39,7 @@ Almost everything is in two folders, so that merging PoB Redux stays easy.
 | `versions.ts`, `AiVersions.svelte` | AI versions under the version they came from, and the screen that makes and explains them |
 | `loot.ts`, `picks.svelte.ts`, `LootPicker.svelte`, `native/src/loot.rs` | Items to highlight when they drop, and the filter file they go into |
 | `card.svelte.ts`, `ItemCard.svelte` | The card that opens on a click on any item |
+| `numbers.svelte.ts`, `VersionChart.svelte`, `Measured.svelte` | All versions side by side, and what the numbers are measured against |
 | `look.css` | Our look, on top of `src/app.css` |
 | `fight.ts`, `Fight.svelte`, `BuildNotes.svelte` | What the numbers assume, and notes |
 | `sockets.ts`, `steps.ts`, `levels.ts` | Rules: support sockets, a build at a level, how builds are averaged |

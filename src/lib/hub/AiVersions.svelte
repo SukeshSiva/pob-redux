@@ -1,24 +1,16 @@
 <script lang="ts">
   import Icon from "$lib/components/Icon.svelte";
-  import { formatNumber } from "$lib/i18n/format";
   import { build } from "$lib/state/build.svelte";
   import { enhance, GOALS, STAGES, type Kind, type Reason } from "./enhance.svelte";
-  import { hub, same, type Numbers } from "./hub.svelte";
+  import { hub } from "./hub.svelte";
   import Moves from "./Moves.svelte";
   import { gemArt } from "./tip.svelte";
+  import VersionChart from "./VersionChart.svelte";
   import Why from "./Why.svelte";
 
   /** Your version and the AI versions made from it: switch between them, make another, and see what each one did. */
   const r = $derived(enhance.report);
-  const n = (v: number) => formatNumber(v, { maximumFractionDigits: 0 });
   const at = $derived(STAGES.findIndex((s) => s.kind === enhance.stage));
-  const SCORES: { stat: keyof Numbers; name: string }[] = [{ stat: "CombinedDPS", name: "Damage" }, { stat: "TotalEHP", name: "Toughness" }, { stat: "Life", name: "Life" }];
-  const scores = $derived(
-    SCORES.flatMap(({ stat, name }) => {
-      const [a, b] = [r?.start?.[stat] ?? 0, r?.end?.[stat] ?? 0];
-      return a || b ? [{ name, a, b, gain: a ? ((b - a) / a) * 100 : null, top: Math.max(a, b) }] : [];
-    }),
-  );
   const TITLES: Record<Kind, string> = { aim: "Main skill", support: "Support gems", spirit: "Spirit gems", passive: "Passives" };
   const groups = $derived(STAGES.map((s) => ({ kind: s.kind, list: (r?.reasons ?? []).filter((x) => (x.kind ?? guess(x)) === s.kind) })).filter((g) => g.list.length));
   // Reports from before each change said what kind it is.
@@ -32,10 +24,7 @@
   {const base = $derived(hub.base)}
   <section class="ai">
     <h4><Icon name="star" size={13} /> Versions of {base.name}</h4>
-    <div class="tabs" role="group" aria-label="Which version is open">
-      <button class={{ on: !hub.enhanced }} aria-pressed={!hub.enhanced} disabled={!!enhance.step || !!hub.busy} onclick={() => enhance.show(base)}>Yours</button>
-      {#each hub.ais as a (a.path)}<button class={["made", { on: same(a.path, hub.file) }]} aria-pressed={same(a.path, hub.file)} disabled={!!enhance.step || !!hub.busy} onclick={() => enhance.show(a)}>{hub.titleOf(a)}</button>{/each}
-    </div>
+    {#if hub.ais.length}<VersionChart />{/if}
 
     {#if enhance.step}
       <div class="card" aria-live="polite">
@@ -54,16 +43,10 @@
     {:else if hub.enhanced && r}
       <div class="card">
         <p class="dim">Started from {r.level ? `your level ${r.level} character` : r.from}{r.skill ? `. Damage is measured on ${r.skill}` : ""}.{r.goal && r.goal !== "both" ? ` It went for ${r.goal === "damage" ? "damage" : "toughness"} only.` : ""}{r.stopped ? " Stopped early." : ""}</p>
-        {#each scores as s (s.name)}
-          <div class="score">
-            <span>{s.name}</span><span class="num">{n(s.a)} <span class="dim">to</span> <b>{n(s.b)}</b></span>
-            <b class={["num", "gain", s.gain === null || Math.abs(s.gain) < 0.05 ? "dim" : s.gain > 0 ? "up" : "down"]}>{s.gain === null ? "new" : Math.abs(s.gain) < 0.05 ? "same" : `${s.gain > 0 ? "+" : ""}${formatNumber(s.gain, { maximumFractionDigits: Math.abs(s.gain) < 10 ? 1 : 0 })}%`}</b>
-            <i class="bar was"><i style:width="{(s.a / s.top) * 100}%"></i></i>
-            <i class={["bar", { worse: s.b < s.a }]}><i style:width="{(s.b / s.top) * 100}%"></i></i>
-          </div>
-        {:else}<Moves list={r.total} />{/each}
+        {#if !r.near}<p class="dim">Made when the app still measured on endgame bosses. The chart above is measured anew, the gains below are from then. Make another for advice that fits your level.</p>{/if}
         {#if !r.reasons.some((x) => x.moves.length)}<p>{r.goal && r.goal !== "both" ? `Nothing your free points, spirit and sockets can pay for raises your ${r.goal === "damage" ? "damage" : "toughness"} by these builds. What was tried is listed below.` : "Nothing tested better than what you have. That is good news: with these builds to go by, your version holds up."}</p>{/if}
       </div>
+      {#if groups.length}<h5>What {hub.plan ? hub.titleOf(hub.plan) : "it"} changed</h5>{/if}
       {#each groups as g (g.kind)}
         <h5>{TITLES[g.kind]} <small>{g.list.length}</small></h5>
         {#each g.list as x, i (i)}
@@ -160,34 +143,6 @@
     font-size: var(--fs-xs);
     font-weight: 400;
   }
-  .tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .tabs button {
-    padding: 5px 12px;
-    border: 1px solid var(--line-2);
-    border-radius: 14px;
-    background: transparent;
-    color: var(--fg-1);
-    font: inherit;
-    font-size: var(--fs-sm);
-    cursor: var(--cursor-pointer, pointer);
-  }
-  .tabs button:hover:not(:disabled) {
-    color: var(--fg-0);
-  }
-  .tabs .on {
-    border-color: var(--focus);
-    background: color-mix(in oklab, var(--focus) 18%, transparent);
-    color: var(--fg-0);
-    font-weight: 600;
-  }
-  .tabs .made.on {
-    border-color: var(--ai);
-    background: color-mix(in oklab, var(--ai) 20%, transparent);
-  }
   .card,
   article {
     display: flex;
@@ -270,35 +225,6 @@
   }
   .kept span {
     min-width: 0;
-  }
-  .score {
-    display: grid;
-    grid-template-columns: 1fr auto 52px;
-    align-items: baseline;
-    gap: 0 10px;
-    font-size: var(--fs-sm);
-  }
-  .score .bar {
-    grid-column: 1 / -1;
-    margin-top: 4px;
-  }
-  .score .bar i {
-    background: var(--ok);
-  }
-  .score .was i {
-    background: var(--fg-4);
-  }
-  .score .worse i {
-    background: var(--bad);
-  }
-  .gain {
-    text-align: right;
-  }
-  .up {
-    color: var(--ok);
-  }
-  .down {
-    color: var(--bad);
   }
   .swap {
     display: flex;

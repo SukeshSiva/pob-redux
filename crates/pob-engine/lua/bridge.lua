@@ -920,6 +920,7 @@ local function openBuild(path, name, xml)
 	local unsaved = build.unsaved
 	if itemUtil.minionOwnSet() then changed = true end
 	if M._questFlags.apply() then changed = true end
+	if M._enemy.ownFight(path) then changed = true end
 	-- PoB sets an auto level after the calc that used the saved one.
 	if build.calcsTab.mainEnv.modDB.multipliers.Level ~= build.characterLevel then changed = true end
 	if changed then
@@ -1500,6 +1501,35 @@ M._enemy = {
 	end,
 	tier = function(b) return b.pinnacle and "Pinnacle" or "Boss" end,
 	inputs = { "enemyLevel", "enemyArmour", "enemyEvasion", "enemyFireResist", "enemyColdResist", "enemyLightningResist", "enemyChaosResist" },
+	-- PoB's default enemy is a level 82 endgame boss, whose armour halves the hits of a campaign character. The hub's own builds
+	-- face a boss of their level instead, unless somebody chose the endgame one. PoB saves no choice that equals its default, so
+	-- that somebody chose is kept in a <HubFight> section, which PoB ignores and drops when it saves the build.
+	fight = function()
+		local state = build.__hubFight
+		if not state or build.__hubFightIn ~= build.xmlSectionList then
+			state = {}
+			for _, node in ipairs(build.xmlSectionList or {}) do
+				if type(node) == "table" and node.elem == "HubFight" then state.chosen = node.attrib and node.attrib.chosen == "true" end
+			end
+			build.__hubFight, build.__hubFightIn = state, build.xmlSectionList
+		end
+		if build.savers then
+			build.savers.HubFight = state.chosen and { Save = function(_, xml) xml.attrib = { chosen = "true" } end } or nil
+		end
+		return state
+	end,
+	ownFight = function(path)
+		local chosen = M._enemy.fight().chosen
+		local at = IS_POE2 and type(path) == "string" and path:gsub("\\", "/")
+		if not at or not (at:find("/My plans/", 1, true) or at:find("/My character/", 1, true)) then return false end
+		local configTab = build.configTab
+		local input = configTab.configSets[configTab.activeConfigSetId].input
+		if (input.enemyIsBoss or "Pinnacle") ~= "Pinnacle" or input.enemyLevel ~= nil or chosen then return false end
+		input.enemyIsBoss = "Boss"
+		M._enemy.sync("enemyIsBoss")
+		configTab:BuildModList()
+		return true
+	end,
 	areaPenalty = function(level)
 		local penalty
 		for _, step in ipairs(M._enemy.library().penalties) do
@@ -1537,6 +1567,7 @@ M._enemy = {
 	end,
 	summary = function()
 		local self = M._enemy
+		self.fight()
 		local configTab = build.configTab
 		local input = configTab.configSets[configTab.activeConfigSetId].input
 		local function choices(o)
@@ -1583,6 +1614,8 @@ M.set_enemy = function(p)
 		for var, value in pairs(E.defences(b)) do input[var] = value end
 	elseif p.boss ~= nil then
 		for _, var in ipairs(E.inputs) do input[var] = nil end
+		E.fight().chosen = true
+		E.fight()
 	end
 	for var, value in pairs({ enemyIsBoss = p.boss, resistancePenalty = p.penalty }) do
 		if value ~= nil then
@@ -7212,6 +7245,27 @@ M.skill_damage = function(p)
 	build.mainSocketGroup, GlobalCache.cachedData.CALCULATOR = mainGroup, cache
 	if p and p.pick and best and best.index ~= mainGroup then M.set_main_skill({ index = best.index }) end
 	return { damage = damage, best = best and best.index or null }
+end
+
+-- What the game's own skill panel would show for the main skill: no enemy defences, and the hit chance against monsters of the
+-- character's level. Also says which enemy the other damage numbers are about.
+M.panel_damage = function()
+	ensureBuild()
+	local tab = build.calcsTab
+	local input = tab.input
+	local mode, skill = input.misc_buffMode, input.skill_number
+	input.misc_buffMode, input.skill_number = "BUFFED", build.mainSocketGroup
+	local ok, out = pcall(function()
+		local env = tab.calcs.initEnv(build, "CALCS")
+		local own = data.monsterEvasionTable[math.min(build.characterLevel or 1, #data.monsterEvasionTable)]
+		env.enemyDB:NewMod("Evasion", "BASE", own - env.enemyDB:Sum("BASE", nil, "Evasion"), "Own level")
+		tab.calcs.perform(env)
+		return env.player.output
+	end)
+	input.misc_buffMode, input.skill_number = mode, skill
+	local enemy = M._enemy.summary()
+	local damage = ok and out and num(out.CombinedDPS) or 0
+	return { damage = damage > 0 and damage or null, boss = enemy.boss, level = enemy.level }
 end
 
 -- What a group's skill deals on each of its stat sets and parts; the build keeps its own choices.

@@ -10,6 +10,7 @@
   import { ui } from "$lib/state/ui.svelte";
   import { loadTree } from "$lib/tree/load";
   import { hub, message, same } from "./hub.svelte";
+  import { versions } from "./numbers.svelte";
   import SyncButton from "./SyncButton.svelte";
   import { enhance } from "./enhance.svelte";
   import type { Plan } from "./types";
@@ -39,6 +40,16 @@
   $effect(() => {
     const version = build.tree?.treeVersion;
     if (version && hub.model?.version !== version) void loadTree(version).then((t) => (hub.model = t.model), () => {});
+  });
+
+  // The gains under the AI versions and the numbers on the other tabs go by these.
+  $effect(() => {
+    void build.rev;
+    void build.info?.generation;
+    if (build.info) void versions.readPanel();
+  });
+  $effect(() => {
+    if (!enhance.step && !hub.busy && hub.base && hub.ais.length) void versions.load([hub.base, ...hub.ais]);
   });
 
   const c = $derived(hub.character);
@@ -113,7 +124,7 @@
   </div>
   {#each ais as a (a.path)}
     {const open = $derived(same(a.path, hub.file))}
-    {const gained = $derived(enhance.reportOf(a)?.total ?? [])}
+    {const gained = $derived(enhance.gained(a, p))}
     <div class="row ai">
       <button class={["build", { on: open }]} disabled={!!hub.busy || !!enhance.step} title={`Made by the app from ${p.name}`} onclick={() => enhance.show(a)}><b><Icon name="star" size={11} /> {hub.titleOf(a)}</b>{#if hub.planned === a}<small class="ok">In the game</small>{/if}{#if gained.length}<small>{gained.slice(0, 2).map((m) => `${m.text} ${m.label.toLowerCase()}`).join(", ")}</small>{/if}{#if open && build.info?.unsaved}<small>Not saved yet</small>{/if}</button>
       <MoreMenu align="end" label={`Options for ${hub.fullName(a)}`} items={[{ label: "Remove", danger: true, disabled: open, onclick: () => void hub.removePlan(a) }]} />

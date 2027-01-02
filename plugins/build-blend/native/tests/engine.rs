@@ -501,3 +501,48 @@ fn a_guide_is_read_without_joining_the_watchlist_and_measured_on_its_own_skill()
     assert_eq!(allocated(&host), open);
     assert_eq!(call(&host, "compare_list", json!({}))["entries"].as_array().map(Vec::len).unwrap_or(0), 0);
 }
+
+#[test]
+fn your_builds_face_a_boss_of_their_level_until_you_pick_another() {
+    let Some(host) = boot("fight") else { return };
+    let plans = host.dir.join("My plans");
+    std::fs::create_dir_all(&plans).unwrap();
+    call(&host, "new_build", json!({}));
+    call(&host, "set_level", json!({ "level": 50 }));
+    let xml = call(&host, "save_build_xml", json!({}))["xml"].as_str().unwrap().to_string();
+    let (own, other) = (plans.join("Mine.xml"), host.dir.join("Guide.xml"));
+    std::fs::write(&own, &xml).unwrap();
+    std::fs::write(&other, &xml).unwrap();
+    let fights = |path: &Path| {
+        call(&host, "load_build_file", json!({ "path": path }));
+        let p = call(&host, "panel_damage", json!({}));
+        (p["boss"].as_str().unwrap().to_string(), p["level"].as_i64().unwrap())
+    };
+    assert_eq!(fights(&other), ("Pinnacle".into(), 82), "someone else's build keeps PoB's own enemy");
+    assert_eq!(fights(&own), ("Boss".into(), 50));
+
+    // PoB does not save this choice, as it equals its default.
+    call(&host, "set_enemy", json!({ "boss": "Pinnacle" }));
+    let chosen = call(&host, "save_build_xml", json!({}))["xml"].as_str().unwrap().to_string();
+    std::fs::write(&own, &chosen).unwrap();
+    assert_eq!(fights(&own), ("Pinnacle".into(), 82), "the endgame boss stays picked");
+    // And once more, as the choice has to be written again by a build that was only opened.
+    let again = call(&host, "save_build_xml", json!({}))["xml"].as_str().unwrap().to_string();
+    std::fs::write(&own, &again).unwrap();
+    assert_eq!(fights(&own), ("Pinnacle".into(), 82));
+
+    // The game's skill panel does not know which enemy was picked here.
+    let panel = |boss: &str| {
+        call(&host, "set_enemy", json!({ "boss": boss }));
+        call(&host, "panel_damage", json!({}))["damage"].as_f64()
+    };
+    call(&host, "new_build", json!({}));
+    call(&host, "set_level", json!({ "level": 50 }));
+    call(&host, "equip_item_raw", json!({ "text": "Rarity: RARE\nTest Bow\nShortbow\nImplicits: 0", "slot": "Weapon 1" }));
+    let group = call(&host, "add_socket_group", json!({}))["groupIndex"].clone();
+    call(&host, "add_gem", json!({ "groupIndex": group, "nameSpec": "Lightning Arrow" }));
+    call(&host, "set_main_skill", json!({ "index": group }));
+    let shown = panel("Boss").expect("an attack has damage");
+    assert!((panel("Pinnacle").unwrap() - shown).abs() < 0.01);
+    let _ = std::fs::remove_dir_all(&host.dir);
+}

@@ -11,6 +11,6 @@ export const short = (label: string) => {
 export const ENEMIES: Record<string, { name: string; about: string }> = {
   None: { name: "Normal monsters", about: "What most of a map or an act is" },
   Boss: { name: "Boss", about: "Act and map bosses" },
-  Pinnacle: { name: "Pinnacle boss", about: "The hardest endgame bosses, which shrug off a lot. PoB measures on these unless told otherwise." },
+  Pinnacle: { name: "Pinnacle boss", about: "The hardest endgame bosses, level 82 and up. They shrug off a lot, so a campaign character's damage looks tiny here." },
   Uber: { name: "Uber boss", about: "The toughest version of the endgame bosses" },
 };
