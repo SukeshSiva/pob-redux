@@ -7247,8 +7247,9 @@ M.skill_damage = function(p)
 	return { damage = damage, best = best and best.index or null }
 end
 
--- What the game's own skill panel would show for the main skill: no enemy defences, and the hit chance against monsters of the
--- character's level. Also says which enemy the other damage numbers are about.
+-- What the game's own skill panel would show for the main skill: hits only, with no enemy defences, the hit chance against
+-- monsters of the character's level, and no wait for a cooldown. Held against six skills of a real character on 2 January 2027.
+-- Nothing for minions and damage over time, which nobody has compared yet. Also says which enemy the other numbers are about.
 M.panel_damage = function()
 	ensureBuild()
 	local tab = build.calcsTab
@@ -7259,12 +7260,20 @@ M.panel_damage = function()
 		local env = tab.calcs.initEnv(build, "CALCS")
 		local own = data.monsterEvasionTable[math.min(build.characterLevel or 1, #data.monsterEvasionTable)]
 		env.enemyDB:NewMod("Evasion", "BASE", own - env.enemyDB:Sum("BASE", nil, "Evasion"), "Own level")
+		local main = env.player.mainSkill
+		if main and not (main.skillData.triggered or main.skillTypes[SkillType.Triggered]) then
+			main.skillModList:NewMod("CooldownDoesNotLimitSkillSpeed", "FLAG", true, "Skill panel")
+		end
 		tab.calcs.perform(env)
-		return env.player.output
+		-- CombinedDPS would add culling, ailments and reservation.
+		return num(env.player.output[main and main.skillData.showAverage and "AverageDamage" or "TotalDPS"])
 	end)
 	input.misc_buffMode, input.skill_number = mode, skill
 	local enemy = M._enemy.summary()
-	local damage = ok and out and num(out.CombinedDPS) or 0
+	-- Without a skill of its own, PoB measures a plain swing of the weapon.
+	local group = build.skillsTab.socketGroupList[build.mainSocketGroup]
+	local real = group and group.displaySkillList and #group.displaySkillList > 0
+	local damage = ok and real and out or 0
 	return { damage = damage > 0 and damage or null, boss = enemy.boss, level = enemy.level }
 end
 

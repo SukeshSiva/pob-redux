@@ -191,6 +191,8 @@ Asked for on 2 January 2027.
 - [x] Your own builds are measured against a boss of your level. Path of Building's default is a level 82 endgame boss, whose
   armour halved a level 50 character's hits. An endgame boss can still be picked under What you fight
 - [x] Next to it, what the game's own skill panel should say, so the two can be held against each other
+- [x] Held against the game on a level 50 character: life, energy shield, mana, spirit and all resistances are the same, five
+  skills are within 1.1%, and one with a cooldown is 4% over. Tried with every skill gem and weapon type, so none is left out
 - [x] Your version and all AI versions in one chart, measured anew and against the same enemy
 - [x] Picking an endgame boss is remembered with the build, which Path of Building itself does not do
 - [x] History keeps readings from before this apart, so the new way to measure does not look like a jump in damage
@@ -202,7 +204,7 @@ Built and tested outside the game. These need a look while playing:
 - Whether the game picks up a changed build file while it runs, or only when the Build Planner is opened again
 - The small window over the game. The game has to run windowed or borderless for it to be seen
 - The loot filter in the game after Add to my item filter
-- Whether the game's skill panel agrees with the number the app gives for it
+- Whether the game's skill panel agrees on other classes, and on spells. Minions and damage over time show no such number yet
 - How much memory the page lets go of while the game is in front. It is told to; the effect is not measured yet
 
 ## Not planned

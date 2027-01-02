@@ -544,5 +544,20 @@ fn your_builds_face_a_boss_of_their_level_until_you_pick_another() {
     call(&host, "set_main_skill", json!({ "index": group }));
     let shown = panel("Boss").expect("an attack has damage");
     assert!((panel("Pinnacle").unwrap() - shown).abs() < 0.01);
+
+    // It shows a skill as if it were used without a break, and a minion's damage not at all.
+    call(&host, "equip_item_raw", json!({ "text": "Rarity: RARE\nTest Sword\nShortsword\nImplicits: 0", "slot": "Weapon 1" }));
+    let shows = |gem: &str| {
+        let group = call(&host, "add_socket_group", json!({}))["groupIndex"].clone();
+        call(&host, "add_gem", json!({ "groupIndex": group, "nameSpec": gem }));
+        call(&host, "set_main_skill", json!({ "index": group }));
+        let real = call(&host, "get_overview_stats", json!({ "fields": ["AverageDamage", "Speed", "Cooldown"] }))["stats"].take();
+        (call(&host, "panel_damage", json!({}))["damage"].as_f64(), real)
+    };
+    let (shown, real) = shows("Rending Dash");
+    let waits = real["AverageDamage"].as_f64().unwrap() * real["Speed"].as_f64().unwrap();
+    assert!(real["Cooldown"].as_f64().unwrap() > 1.0 && shown.unwrap() > waits * 2.0, "{shown:?} {real}");
+    assert_eq!(shows("Skeletal Arsonist").0, None);
+    assert_eq!(shows("Skeletal Warrior").0, None, "a gem without a skill is not a swing of the sword");
     let _ = std::fs::remove_dir_all(&host.dir);
 }
