@@ -1935,6 +1935,7 @@ pub(crate) fn run_tool(ctx: &ToolContext, name: &str, args: &JsonObject) -> Resu
                         "ascendancy": asc_arg,
                         "bloodline": sec_arg,
                         "level": arg_i64(args, "level")?,
+                        "ownLevel": true,
                     }),
                 )?,
             ))

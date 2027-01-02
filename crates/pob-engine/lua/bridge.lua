@@ -1009,8 +1009,10 @@ M.new_build = function(p)
 	if classId ~= nil or ascendClassId ~= nil or secondaryId ~= nil then
 		M.select_class({ classId = classId, ascendClassId = ascendClassId, secondaryAscendClassId = secondaryId, resetTree = true })
 	end
-	if not p.withoutRewards and M._rewards.start(build.spec) then
-		build.spec:ResetUndo()
+	local near = p.ownLevel and M._enemy.ownFight(true)
+	local rewarded = not p.withoutRewards and M._rewards.start(build.spec)
+	if rewarded then build.spec:ResetUndo() end
+	if near or rewarded then
 		local unsaved = build.unsaved
 		refresh()
 		if not unsaved then
@@ -1520,8 +1522,12 @@ M._enemy = {
 	end,
 	ownFight = function(path)
 		local chosen = M._enemy.fight().chosen
-		local at = IS_POE2 and type(path) == "string" and path:gsub("\\", "/")
-		if not at or not (at:find("/My plans/", 1, true) or at:find("/My character/", 1, true)) then return false end
+		if not IS_POE2 then return false end
+		-- True for a build somebody starts here, which has no file yet.
+		if path ~= true then
+			local at = type(path) == "string" and path:gsub("\\", "/") or ""
+			if not (at:find("/My plans/", 1, true) or at:find("/My character/", 1, true)) then return false end
+		end
 		local configTab = build.configTab
 		local input = configTab.configSets[configTab.activeConfigSetId].input
 		if (input.enemyIsBoss or "Pinnacle") ~= "Pinnacle" or input.enemyLevel ~= nil or chosen then return false end

@@ -106,7 +106,8 @@ class AppStore {
     const blank = () =>
       build.run(
         async () => {
-          if (appOptions.values?.campaignRewards) await engine.newBuild();
+          // The engine starts with PoB's own blank, which lacks the campaign rewards and faces an endgame boss.
+          await engine.newBuild();
         },
         { sync: true },
       );

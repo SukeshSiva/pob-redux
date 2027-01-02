@@ -2873,7 +2873,7 @@ export const engine = {
       userPath: string;
       buildPath: string;
     }>("version"),
-  newBuild: (name?: string) => call<BuildInfo>("new_build", { name }),
+  newBuild: (name?: string) => call<BuildInfo>("new_build", { name, ownLevel: true }),
   loadBuildXml: (xml: string, name?: string, path?: string, snapshot?: { fileModified?: number | null; unsaved?: boolean }) =>
     call<BuildInfo>("load_build_xml", { xml, name, path, ...snapshot }),
   loadBuildCode: (code: string, name?: string) => call<BuildInfo>("load_build_code", { code, name }),

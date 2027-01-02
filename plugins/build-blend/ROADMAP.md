@@ -189,7 +189,7 @@ Asked for on 1 January 2027.
 Asked for on 2 January 2027.
 
 - [x] Your own builds are measured against a boss of your level. Path of Building's default is a level 82 endgame boss, whose
-  armour halved a level 50 character's hits. An endgame boss can still be picked under What you fight
+  armour halved a level 50 character's hits. An endgame boss can still be picked under What you fight. A build that was only just started is measured the same way
 - [x] Next to it, what the game's own skill panel should say, so the two can be held against each other
 - [x] Held against the game on a level 50 character: life, energy shield, mana, spirit and all resistances are the same, five
   skills are within 1.1%, and one with a cooldown is 4% over. Tried with every skill gem and weapon type, so none is left out

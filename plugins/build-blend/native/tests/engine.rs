@@ -521,6 +521,15 @@ fn your_builds_face_a_boss_of_their_level_until_you_pick_another() {
     assert_eq!(fights(&other), ("Pinnacle".into(), 82), "someone else's build keeps PoB's own enemy");
     assert_eq!(fights(&own), ("Boss".into(), 50));
 
+    // So does a build that was only just started, at whatever level it gets to.
+    call(&host, "new_build", json!({ "ownLevel": true }));
+    let fresh = call(&host, "panel_damage", json!({}));
+    assert_eq!((fresh["boss"].as_str(), fresh["level"].as_i64()), (Some("Boss"), Some(1)));
+    assert_eq!(call(&host, "get_build", json!({}))["unsaved"], json!(false), "nothing to save yet");
+    call(&host, "set_level", json!({ "level": 30 }));
+    assert_eq!(call(&host, "panel_damage", json!({}))["level"], 30);
+    fights(&own);
+
     // PoB does not save this choice, as it equals its default.
     call(&host, "set_enemy", json!({ "boss": "Pinnacle" }));
     let chosen = call(&host, "save_build_xml", json!({}))["xml"].as_str().unwrap().to_string();
