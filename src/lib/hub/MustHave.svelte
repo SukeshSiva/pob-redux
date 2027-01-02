@@ -9,6 +9,7 @@
   import { hasItem, mustHaves, STEPS, type MustHave } from "./steps";
   import Share from "./Share.svelte";
   import Moves from "./Moves.svelte";
+  import { card } from "./card.svelte";
   import { tip } from "./tip.svelte";
   import { worth } from "./worth.svelte";
   import { mustWhy } from "./why";
@@ -38,7 +39,7 @@
     void build.rev;
     void build.info?.generation;
     const list = parts.flatMap((p) => p.items).filter((m) => m.unique && m.text && m.slot !== "Jewel" && !have(m));
-    const t = setTimeout(() => worth.want(list.map((m) => ({ name: m.name, slot: slotOf(m), text: () => m.text! }))), 200);
+    const t = setTimeout(() => worth.want(list.map((m) => ({ name: m.name, slot: /^(Flask|Charm)$/.test(m.slot) ? undefined : slotOf(m), text: () => m.text! }))), 200);
     return () => clearTimeout(t);
   });
   let asked = $state("");
@@ -70,7 +71,7 @@
         {const got = $derived(have(m))}
         <li class={{ got, most: p.of > 0 && m.by.length / p.of >= 0.5 }} onpointerdown={(e) => bench.dragItem(e, { name: m.name, base: m.base, rarity: m.unique ? "UNIQUE" : "RARE", slot: slotOf(m) }, (to) => void hub.edit(`Tried on ${m.name}`, () => engine.equipItemRaw(rawOf(m), to)))}>
           <span class="tick" aria-label={got ? "You have it" : "You don't have it"}>{got ? "✓" : ""}</span>
-          <span class={["item", { unique: m.unique }]} role="note" onmouseenter={(e) => m.text && tip.item(e, m.text, slotOf(m))} onmouseleave={tip.hide}>{stripPobText(m.name)}</span>
+          <button class={["item link", { unique: m.unique }]} onclick={() => card.open({ name: stripPobText(m.name), base: m.base || null, unique: m.unique, slot: m.slot, text: m.unique ? m.text : undefined })} onmouseenter={(e) => m.text && tip.item(e, m.text, slotOf(m))} onmouseleave={tip.hide}>{stripPobText(m.name)}</button>
           <small>{m.slot}</small>
           {#if !now && !got && worth.by[m.name]}<Moves list={worth.by[m.name]!.moves} most={2} none="" />{/if}
           {#if p.of}<Share n={m.by.length} of={p.of} title={hub.names(builds.filter((b) => m.by.includes(b.id)).map((b) => ({ label: b.label, ref: b })))} />{/if}

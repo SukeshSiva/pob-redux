@@ -202,3 +202,28 @@
 .app .watchbar .who {
   line-height: 28px;
 }
+
+/* A name you can click: looks like text until the pointer is on it. */
+.app button.link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-0);
+  font: inherit;
+  text-align: left;
+  cursor: var(--cursor-pointer, pointer);
+}
+.app button.link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.app button.link.unique,
+.app button.link.relic {
+  color: var(--c-unique);
+}
+.app button.link.rare {
+  color: var(--c-rare);
+}
+.app button.link.magic {
+  color: var(--c-magic, #8a8aff);
+}

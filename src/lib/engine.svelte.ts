@@ -2106,6 +2106,8 @@ export interface CraftBase {
   name: string;
   label: string | null;
   subType: string | null;
+  /** The character level it can be worn at. */
+  level: number | null;
 }
 
 export interface AffixSeries {

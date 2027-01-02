@@ -8925,6 +8925,7 @@ M.craft_bases = function(p)
 					name = e.name,
 					label = opt(e.label),
 					subType = e.base and opt(e.base.subType) or null,
+					level = e.base and e.base.req and opt(e.base.req.level) or null,
 				}
 			end
 		end

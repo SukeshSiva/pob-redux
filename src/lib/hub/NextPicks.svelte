@@ -24,10 +24,10 @@
     <span class="why num">
       {#if pct(p.damage)}<span class={(p.damage ?? 0) > 0 ? "up" : "down"}>{pct(p.damage)} damage</span>{/if}
       {#if pct(p.defence)}<span class={(p.defence ?? 0) > 0 ? "up" : "down"}>{pct(p.defence)} toughness</span>{/if}
-      <Share n={p.builds} of={p.total} heat={p.heat} unit="builds" /><span class="dim">{p.path.length} {p.path.length === 1 ? "point" : "points"}</span>
+      <Share n={p.builds} of={p.total} heat={p.heat} unit="builds" /><span class="dim">{p.path.length} {p.asc ? "ascendancy " : ""}{p.path.length === 1 ? "point" : "points"}{p.later ? ", after your next trial" : ""}</span>
     </span>
-    <button class="btn sm" disabled={build.busy > 0} onclick={() => hub.takePath(`Took ${p.name}`, p.path)}>Take</button>
-    <div class="full"><Why text={passiveWhy(p, next.picks)} open={i === 0} /></div>
+    <button class="btn sm" disabled={build.busy > 0} title={p.later ? "You have no ascendancy point free in the game yet. Taking it here plans ahead." : "Takes it in your plan. Undo gives it back."} onclick={() => hub.takePath(`Took ${p.name}`, p.path)}>Take</button>
+    <div class="full"><Why text={passiveWhy(p, next.picks.filter((x) => x.later === p.later))} open={i === 0} /></div>
   </div>
 {:else}
   <p class="dim">{next.busy ? "Measuring what helps most" : !hub.on.length ? "Tick at least one watchlist build to get suggestions." : !hub.onTree.length ? "The ticked builds have no passives for this tree at this level." : "You already have everything close by that these builds take."}</p>

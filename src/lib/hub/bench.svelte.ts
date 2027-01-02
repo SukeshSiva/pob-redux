@@ -18,7 +18,7 @@ type Place = { group: number; index: number };
 class Bench {
   /** The Skills and Items tabs show what builds use, or everything the game has. */
   gems = $state<"builds" | "all">("builds");
-  items = $state<"builds" | "all">("builds");
+  items = $state<"builds" | "all" | "loot">("builds");
   kind = $state<Kind>("skill");
   /** The gear slot being filled; empty for any. */
   slot = $state("");

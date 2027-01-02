@@ -5,6 +5,7 @@
   import { build } from "$lib/state/build.svelte";
   import Moves from "./Moves.svelte";
   import { prices, type Ask, type Price } from "./prices.svelte";
+  import { card } from "./card.svelte";
   import { worth } from "./worth.svelte";
 
   /** What the items you lack sell for, next to what they would do for you. */
@@ -46,7 +47,7 @@
 {#if prices.error}<p class="down" role="alert">{prices.error}</p>{/if}
 {#each rows as r (r.name)}
   <div class={["row", { far: !fits(r.price) }]}>
-    <b>{r.name}</b>
+    <button class="item link" onclick={() => card.open({ name: r.name, base: /^Rarity: \w+\n(?:.+\n)(.+)/.exec(r.raw)?.[1] ?? null, unique: /^Rarity: UNIQUE/.test(r.raw), slot: r.slot, text: r.raw })}>{r.name}</button>
     <span class="num">{#if !r.price}<small>No price yet</small>{:else if "none" in r.price}<small>Nobody sells one now</small>{:else}<span title={`Cheapest listing, read ${formatDateTime(r.price.at, { dateStyle: "medium", timeStyle: "short" })} in ${r.price.league}`}>{n(r.price.amount)} {gameLocale.base(r.price.currency)}</span>{#if r.price.exalted !== null && r.price.currency !== "exalted"} <small>about {n(r.price.exalted)} exalted</small>{/if}{/if}</span>
     <span>{#if r.worth}<Moves list={r.worth.moves} most={3} />{/if}</span>
   </div>

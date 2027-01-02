@@ -16,6 +16,8 @@
   import MustHave from "./MustHave.svelte";
   import NextPicks from "./NextPicks.svelte";
   import Standing from "./Standing.svelte";
+  import { card } from "./card.svelte";
+  import { stripPobText } from "$lib/pobtext";
   import { tip } from "./tip.svelte";
   import BuildNotes from "./BuildNotes.svelte";
   import Fight from "./Fight.svelte";
@@ -44,6 +46,12 @@
     if ((hub.now.SpiritUnreserved ?? 0) >= 30) out.push({ text: `${n(hub.now.SpiritUnreserved!)} spirit unused`, why: "Spirit only does something while a spirit gem holds it. Another aura or buff would cost you nothing.", view: "skills" });
     return out;
   });
+
+  function showItem(id: number | null) {
+    const item = data.items.find((i) => i.id === id);
+    if (!item) return goTo("items");
+    void card.open({ name: stripPobText(item.title ?? item.name).split(",")[0]!, base: item.baseName ?? null, unique: item.rarity === "UNIQUE", slot: data.slots.find((x) => x.itemId === id)?.slot, itemId: item.id });
+  }
 </script>
 
 <div class="page hubpage">
@@ -93,7 +101,7 @@
     <section>
       <div class="h"><h2>Gear</h2><button class="btn sm ghost" onclick={() => goTo("items")}>Open</button></div>
       <EquipmentGrid slots={data.slots} items={data.items} game={game.current} groups={build.skills?.socketGroups ?? []} selectedItem={null} legend={false} framed weaponSet={data.weaponSet} weaponSetCount={data.weaponSetCount} weaponSetDisabled={build.busy > 0} onweaponset={(s) => void data.swapWeaponSet(s)}
-        onselect={() => goTo("items")} onitemhover={(e, id, slot) => tip.show(e as MouseEvent, () => engine.itemTooltip({ itemId: id, slotName: slot }))} ongemhover={(e, g, i) => tip.show(e as MouseEvent, () => engine.gemTooltip(g, i))} onleave={tip.hide} />
+        onselect={(id) => showItem(id)} onitemhover={(e, id, slot) => tip.show(e as MouseEvent, () => engine.itemTooltip({ itemId: id, slotName: slot }))} ongemhover={(e, g, i) => tip.show(e as MouseEvent, () => engine.gemTooltip(g, i))} onleave={tip.hide} />
     </section>
     <section>
       <div class="h"><h2>Must have at your level</h2><button class="btn sm ghost" onclick={() => goTo("items")}>All levels</button></div>

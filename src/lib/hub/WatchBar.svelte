@@ -3,6 +3,7 @@
   import { build } from "$lib/state/build.svelte";
   import { goTo } from "$lib/state/tabs.svelte";
   import { PAIR, WEATHER, weather } from "$lib/tree/scene";
+  import { bench } from "./bench.svelte";
   import { hub } from "./hub.svelte";
   import { STEPS, type StepMode } from "./steps";
   import type { Reference } from "./types";
@@ -33,7 +34,7 @@
   <div class="head">
     <label class="lvl"><input type="checkbox" checked={hub.watch} onchange={(e) => hub.setWatch(e.currentTarget.checked)} /> <b>Watchlist</b></label>
     {#if hub.watch && hub.tally.of}
-      <span class="dim num">{hub.tally.on} of {hub.tally.of} ticked</span>
+      <span class="dim num">{hub.tally.on} of {hub.tally.of} ticked{hub.shown.length > hub.tally.on ? `, ${hub.shown.length} builds` : ""}</span>
       <button class="btn sm ghost" disabled={hub.tally.on === hub.tally.of} onclick={() => hub.everything(true)}>Tick all</button>
       <button class="btn sm ghost" disabled={!hub.tally.on} onclick={() => hub.everything(false)}>Clear all</button>
       <button class="btn sm ghost" aria-expanded={!hub.folded} onclick={() => hub.setFolded(!hub.folded)}>{hub.folded ? "Show the builds" : "Fold the builds"}</button>
@@ -43,8 +44,8 @@
       {#if !hub.mine}<button class="btn sm primary" onclick={() => hub.setMine(true)}>Open my build</button>{/if}
     </span>
   </div>
-  {#if hub.watch && !hub.folded}
-    <div class="groups">
+  <div class="rows">
+    {#if hub.watch && !hub.folded}
       {#if hub.yours.length}{@render own(hub.yours, "Yours", "")}{:else}<span class="who">Yours</span><div><button class="btn sm" onclick={() => goTo("watch")}>Add your own builds</button></div>{/if}
       {#if world.styles.length}
         <span class="who app">From the app</span>
@@ -53,35 +54,39 @@
         </div>
       {/if}
       {#if hub.picked.length}{@render own(hub.picked, "Top picks", "pick")}{/if}
-    </div>
-  {/if}
-  {#if view === "tree" || (hub.watch && hub.shown.length)}
-    <div class="tools">
-      {#if view === "tree"}
+    {/if}
+    {#if view === "tree"}
+      <span class="who tool">My tree</span>
+      <div class="line">
+        {#if !hub.bare}<span class="seg" role="group" aria-label="How your own passives show">{#each MINE as x (x.how)}<button class={{ on: hub.myTree === x.how }} aria-pressed={hub.myTree === x.how} title={x.about} onclick={() => hub.setMyTree(x.how)}>{x.name}</button>{/each}</span>{/if}
         <button class={["stone", { on: hub.bare }]} aria-pressed={hub.bare} title="The skill tree as the game ships it: no builds, no marks and not your own passives. Press again to bring everything back." onclick={() => (hub.bare = !hub.bare)}>Empty tree</button>
-      {/if}
-      {#if view === "tree" && !hub.bare}
-        <span class="lvl">My tree
-          <span class="seg" role="group" aria-label="How your own passives show">{#each MINE as x (x.how)}<button class={{ on: hub.myTree === x.how }} aria-pressed={hub.myTree === x.how} title={x.about} onclick={() => hub.setMyTree(x.how)}>{x.name}</button>{/each}</span>
-        </span>
-      {/if}
-      {#if hub.watch && hub.shown.length && !(view === "tree" && hub.bare)}
-        {#if view === "tree"}
+      </div>
+    {/if}
+    {#if hub.watch && hub.shown.length && !(view === "tree" && hub.bare) && !(view === "items" && bench.items === "loot")}
+      {#if view === "tree"}
+        <span class="who tool">Their trees</span>
+        <div class="line">
           <div class="seg" role="group" aria-label="How the tree shows the watchlist">
             <button class={{ on: hub.look === "heat" }} title="Lines and passives coloured by how many builds take them, with yours ringed" onclick={() => hub.setLook("heat")}>Heatmap</button>
             <button class={{ on: hub.look === "pair" }} title="Two builds on one tree, each in its own colour, and white where they agree" onclick={() => hub.setLook("pair")}>Two builds</button>
             <button class={{ on: hub.look === "counts" }} title="The game's tree, with how many builds take each passive written on it" onclick={() => hub.setLook("counts")}>Build counts</button>
           </div>
-        {/if}
-        {#if view === "tree" && hub.look === "pair"}
+          {#if hub.look === "pair"}
           {#each [0, 1] as const as at (at)}
             <label class="lvl"><i class="sw" style:background={colour(at)}></i>
               <select class="select sm" aria-label={at ? "Second build" : "First build"} value={hub.pairOf[at]} onchange={(e) => hub.setPair(at, Number(e.currentTarget.value))}>{#each hub.pairs as p (p.id)}<option value={p.id}>{p.label}</option>{/each}</select>
             </label>
           {/each}
           <span class="legend"><i class="sw" style:background={colour(0.5)}></i> both</span>
-        {/if}
-        <div class="steps">
+          {/if}
+          <label class="lvl" title="Draws the passives worth taking next in blue: the ones in the list on the right, tested on your build"><input type="checkbox" checked={hub.markNext} onchange={(e) => hub.setNext(e.currentTarget.checked)} /> <span class="next">AI suggested</span></label>
+        {#if view === "tree" && hub.heat && !hub.heat.ramp && hub.myTree === "show"}<span class="legend"><i class="me"></i> yours</span>
+        {:else if view === "tree" && hub.single}<span class="legend"><i class="g"></i> {hub.hideMine ? "they take it" : "only they take it"}{#if !hub.hideMine}<i class="r"></i> only you take it{/if}</span>{/if}
+        {#if view === "tree" && others}<span class="dim">{others} not shown: older tree or no passives</span>{/if}
+        </div>
+      {/if}
+      <span class="who tool">Show up to</span>
+      <div class="line steps">
           <select class="select sm" aria-label="How to split the builds" title="Every build is split the same way, whatever parts its author made" value={hub.steps} onchange={(e) => hub.setSteps(e.currentTarget.value as StepMode)}>
             {#each Object.entries(STEPS) as [key, s] (key)}<option value={key}>{s.name}</option>{/each}
           </select>
@@ -89,31 +94,24 @@
           {#each STEPS[hub.steps].stones as s (s.name)}
             <button class={["stone", { on: !hub.atMine && hub.level === s.level }]} aria-pressed={!hub.atMine && hub.level === s.level} title={s.level === null ? "Each build as it ends up" : `At level ${s.level}`} onclick={() => hub.setLevel(s.level)}>{s.name}</button>
           {/each}
-        </div>
-        {#if view !== "items"}
-          {#if hub.shown.length > 1}
-            <label class="legend min" title="Hide what fewer builds take">
-              Taken by at least <b>{Math.round(hub.minShare * 100)}%</b>
-              <input type="range" min="0" max="100" step="5" value={hub.minShare * 100} style:--scale={scale} oninput={(e) => (hub.minShare = Number(e.currentTarget.value) / 100)} />
-            </label>
-          {/if}
-        {/if}
-        {#if hub.refs.some((r) => r.on && r.rank > 1)}
+      </div>
+      {#if (view !== "items" && hub.shown.length > 1) || hub.refs.some((r) => r.on && r.rank > 1)}
+        <span class="who tool">{view !== "items" && hub.shown.length > 1 ? "Taken by" : "Stars"}</span>
+        <div class="line">
+          {#if view !== "items" && hub.shown.length > 1}<span>at least</span><span class="min" title="Hide what fewer builds take"><b>{Math.round(hub.minShare * 100)}%</b>
+            <input type="range" min="0" max="100" step="5" aria-label="Taken by at least" value={hub.minShare * 100} style:--scale={scale} oninput={(e) => (hub.minShare = Number(e.currentTarget.value) / 100)} /></span>{/if}
+          {#if hub.refs.some((r) => r.on && r.rank > 1)}
           <label class="lvl" title="On: a build with 3 stars counts like 3 builds. That decides the colours, the order of every list, the 'Taken by at least' slider and a little of what is suggested. The counts themselves, such as 3 of 4, always count each build once. Off: all builds weigh the same."><input type="checkbox" checked={hub.stars} onchange={(e) => hub.setStars(e.currentTarget.checked)} /> My stars count</label>
-        {/if}
-        {#if view === "tree"}
-          <label class="lvl" title="Draws the passives worth taking next in blue: the ones in the list on the right, tested on your build"><input type="checkbox" checked={hub.markNext} onchange={(e) => hub.setNext(e.currentTarget.checked)} /> <span class="next">AI suggested</span></label>
-        {/if}
-        {#if view === "tree" && hub.heat && !hub.heat.ramp && hub.myTree === "show"}<span class="legend"><i class="me"></i> yours</span>
-        {:else if view === "tree" && hub.single}<span class="legend"><i class="g"></i> {hub.hideMine ? "they take it" : "only they take it"}{#if !hub.hideMine}<i class="r"></i> only you take it{/if}</span>{/if}
-        {#if view === "tree" && others}<span class="dim">{others} not shown: older tree or no passives</span>{/if}
+          {/if}
+        </div>
       {/if}
-    </div>
-  {/if}
+    {/if}
+  </div>
 </div>
 
 <style>
   .watchbar {
+    container-type: inline-size;
     flex: none;
     display: flex;
     flex-direction: column;
@@ -142,10 +140,10 @@
     white-space: nowrap;
   }
   /* Names in one column and chips in the next, so every row starts at the same place. */
-  .groups {
+  .rows {
     display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    align-items: start;
+    grid-template-columns: 112px minmax(0, 1fr);
+    align-items: center;
     gap: 6px 12px;
   }
   .who {
@@ -154,6 +152,24 @@
     color: var(--focus);
     font-weight: 600;
     line-height: 24px;
+  }
+  .who.tool {
+    border-color: transparent;
+    color: var(--fg-2);
+    font-weight: 500;
+  }
+  .rows > .who {
+    align-self: start;
+  }
+  .line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    min-height: 28px;
+  }
+  .line.steps {
+    gap: 4px;
   }
   .who.app {
     border-color: var(--from-app);
@@ -174,19 +190,6 @@
   }
   .chips.pick {
     --own: var(--from-picks);
-  }
-  .tools {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 14px;
-  }
-  .steps {
-    flex: 0 1 auto;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px;
   }
   .stone {
     min-width: 30px;
@@ -265,8 +268,11 @@
     max-width: 190px;
   }
   .min {
-    flex: 1 1 260px;
-    max-width: 520px;
+    display: inline-flex;
+    flex: 1 1 220px;
+    align-items: center;
+    gap: 10px;
+    max-width: 420px;
   }
   .min b {
     min-width: 4ch;
@@ -299,5 +305,16 @@
   }
   .r {
     background: var(--bad);
+  }
+  /* A narrow middle column: each name goes above its choices. */
+  @container (max-width: 400px) {
+    .rows {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 4px;
+    }
+    .line,
+    .line .seg {
+      flex-wrap: wrap;
+    }
   }
 </style>

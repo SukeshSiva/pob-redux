@@ -11,9 +11,9 @@
   import Share from "./Share.svelte";
   import { tip } from "./tip.svelte";
   import UniqueBrowser from "./UniqueBrowser.svelte";
-  import { goTo } from "$lib/state/tabs.svelte";
   import Budget from "./Budget.svelte";
-  import { highlightPlan } from "./filter";
+  import { card } from "./card.svelte";
+  import LootPicker from "./LootPicker.svelte";
   import ItemCheck from "./ItemCheck.svelte";
   import { shopFor } from "./shop";
   import { hasItem, mustHaves, type MustHave as Wanted } from "./steps";
@@ -67,20 +67,6 @@
   /** What you work towards: your own endgame list, and what the ticked builds end with. */
   const aimed = $derived<Wanted[]>([...new Map([...mustHaves(hub.watch ? hub.gearOf : [], null).items.filter((m) => m.unique), ...bench.goals].map((m) => [m.name, m])).values()]);
   const buy = $derived(aimed.filter((m) => m.base && m.slot !== "Jewel" && !hasItem(mine, m)).map((m) => ({ name: m.name, slot: /^(Weapon|Ring|Charm|Flask)$/.test(m.slot) ? `${m.slot} 1` : m.slot, raw: m.text ?? `Rarity: ${m.unique ? "UNIQUE" : "RARE"}\n${m.unique ? m.name : "New Item"}\n${m.base}` })));
-  let filtering = $state(false);
-  async function filter() {
-    filtering = true;
-    try {
-      const worn = mine.filter((i) => i.baseName && i.rarity !== "UNIQUE").map((i) => i.baseName!);
-      const count = await highlightPlan(aimed.filter((m) => m.unique).map((m) => m.base), [...worn, ...aimed.filter((m) => !m.unique).map((m) => m.base), ...gear.rows.map((r) => r.base)]);
-      build.say(count ? `${count} item types of your plan now stand out in the loot filter. Press Save to game to use it.` : "Nothing in this plan is an item the loot filter knows.");
-      goTo("loot-filter");
-    } catch (e) {
-      hub.problems = [`Loot filter: ${message(e)}`];
-    } finally {
-      filtering = false;
-    }
-  }
   const tryOn = (r: SlotRow, v: Rival) => hub.edit(`${r.label}: ${stripPobText(v.item.name)}`, () => engine.equipItemRaw(v.item.text!, r.slot));
 </script>
 
@@ -88,16 +74,17 @@
   <div class="seg" role="group" aria-label="What to look through">
     <button class={{ on: bench.items === "builds" }} onclick={() => (bench.items = "builds")}>What builds wear</button>
     <button class={{ on: bench.items === "all" }} onclick={() => (bench.items = "all")}>Every unique</button>
+    <button class={{ on: bench.items === "loot" }} title="Choose items from every act and every watchlist, and have your item filter highlight them" onclick={() => (bench.items = "loot")}>Loot filter</button>
   </div>
-  <button class="btn sm side" disabled={filtering} title="Makes the loot filter highlight the uniques you work towards and the bases your plan and your watchlist wear. Rules you made yourself stay." onclick={filter}>{filtering ? "Setting up" : "Highlight my plan in the loot filter"}</button>
-  <ItemCheck />
-  {#if bench.items === "all"}<UniqueBrowser />
+  {#if bench.items !== "loot"}<ItemCheck />{/if}
+  {#if bench.items === "loot"}<LootPicker />
+  {:else if bench.items === "all"}<UniqueBrowser />
   {:else if !hub.watch || !hub.on.length}
     <MustHave />
     <p class="dim">{!hub.refs.length ? "Your watchlist is empty. Tick a world list above, or add a build on the Watchlists tab." : "Turn the watchlist on and tick a build to compare gear."}</p>
   {:else}
     <header>
-      <h2>Your gear against {hub.on.length === 1 ? hub.on[0]!.label : `${hub.on.length} builds`}</h2>
+      <h2>Your gear against {hub.on.length === 1 ? hub.on[0]!.label : "the builds you ticked"}</h2>
       <p class="dim">Each of their items is tried on your build, so an arrow is about your damage and toughness, not theirs. {gear.busy ? `Measuring, ${gear.progress}%` : `${tally.worse} to improve, ${tally.even} even, ${tally.better} ahead.`}</p>
     </header>
     <h3>Must have</h3>
@@ -133,9 +120,9 @@
               {#each r.rivals as v, i (i)}
                 <div class="rival" role="group" aria-label={stripPobText(v.item.name)} onpointerdown={(e) => v.preview && bench.dragItem(e, { name: stripPobText(v.item.name), base: null, rarity: v.item.rarity, slot: r.slot }, (to) => void hub.edit(`${to}: ${stripPobText(v.item.name)}`, () => engine.equipItemRaw(v.item.text!, to)))}>
                   <span class={["who", hub.whose(v.ref)]} title={{ yours: "Yours", app: "From the app", pick: hub.pickTitle }[hub.whose(v.ref)]}>{v.ref.label}</span>
-                  <span class={["item", v.item.rarity.toLowerCase()]} role="note" onmouseenter={(e) => v.item.text && tip.item(e, v.item.text, r.slot)} onmouseleave={tip.hide}>{stripPobText(v.item.name)}</span>
+                  <button class={["item link", v.item.rarity.toLowerCase()]} onclick={() => card.open({ name: stripPobText(v.item.name).split(",")[0]!, base: v.item.base || null, unique: /UNIQUE|RELIC/.test(v.item.rarity), slot: r.slot, text: v.wish ? undefined : v.item.text })} onmouseenter={(e) => v.item.text && tip.item(e, v.item.text, r.slot)} onmouseleave={tip.hide}>{stripPobText(v.item.name)}</button>
                   <span class="res">
-                    {#if v.preview}<Moves list={v.moves} most={4} />{#if !v.wearable}<small class="warn">Needs {v.preview.requirementsShort.join(", ")}</small>{/if}{:else}<small>{v.wish ? "A wish from the guide, not a real item" : "Can't be read"}</small>{/if}
+                    {#if v.preview}<Moves list={v.moves} most={4} />{#if !v.wearable}<small class="warn">Needs {v.preview.requirementsShort.join(", ")}</small>{/if}{:else}<small>{v.wish ? "A wish from the guide, not a real item" : "Doesn't fit here next to what you wear"}</small>{/if}
                   </span>
                   {#if v.preview}<button class="btn sm" disabled={build.busy > 0} title="Puts a copy in your plan. Undo takes it off again." onclick={() => tryOn(r, v)}>Try on</button>{/if}
                 </div>
@@ -149,9 +136,6 @@
 </div>
 
 <style>
-  .side {
-    margin-left: 12px;
-  }
   .aims {
     margin: 0 0 8px;
     padding: 0;

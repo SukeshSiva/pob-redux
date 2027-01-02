@@ -2,7 +2,7 @@
   import Icon from "$lib/components/Icon.svelte";
   import { formatNumber } from "$lib/i18n/format";
   import { build } from "$lib/state/build.svelte";
-  import { enhance, STAGES, type Kind, type Reason } from "./enhance.svelte";
+  import { enhance, GOALS, STAGES, type Kind, type Reason } from "./enhance.svelte";
   import { hub, same, type Numbers } from "./hub.svelte";
   import Moves from "./Moves.svelte";
   import { gemArt } from "./tip.svelte";
@@ -53,7 +53,7 @@
       </div>
     {:else if hub.enhanced && r}
       <div class="card">
-        <p class="dim">Started from {r.level ? `your level ${r.level} character` : r.from}{r.skill ? `. Damage is measured on ${r.skill}` : ""}.{r.stopped ? " Stopped early." : ""}</p>
+        <p class="dim">Started from {r.level ? `your level ${r.level} character` : r.from}{r.skill ? `. Damage is measured on ${r.skill}` : ""}.{r.goal && r.goal !== "both" ? ` It went for ${r.goal === "damage" ? "damage" : "toughness"} only.` : ""}{r.stopped ? " Stopped early." : ""}</p>
         {#each scores as s (s.name)}
           <div class="score">
             <span>{s.name}</span><span class="num">{n(s.a)} <span class="dim">to</span> <b>{n(s.b)}</b></span>
@@ -62,7 +62,7 @@
             <i class={["bar", { worse: s.b < s.a }]}><i style:width="{(s.b / s.top) * 100}%"></i></i>
           </div>
         {:else}<Moves list={r.total} />{/each}
-        {#if !r.reasons.some((x) => x.moves.length)}<p>Nothing tested better than what you have. That is good news: with these builds to go by, your version holds up.</p>{/if}
+        {#if !r.reasons.some((x) => x.moves.length)}<p>{r.goal && r.goal !== "both" ? `Nothing your free points, spirit and sockets can pay for raises your ${r.goal === "damage" ? "damage" : "toughness"} by these builds. What was tried is listed below.` : "Nothing tested better than what you have. That is good news: with these builds to go by, your version holds up."}</p>{/if}
       </div>
       {#each groups as g (g.kind)}
         <h5>{TITLES[g.kind]} <small>{g.list.length}</small></h5>
@@ -92,6 +92,11 @@
     {/if}
 
     {#if !enhance.step}
+      <div class="goal">
+        <span>Go for</span>
+        <div class="seg" role="group" aria-label="What the AI version should go for">{#each GOALS as g (g.goal)}<button class={{ on: enhance.goal === g.goal }} aria-pressed={enhance.goal === g.goal} title={g.about} onclick={() => enhance.setGoal(g.goal)}>{g.name}</button>{/each}</div>
+        <small>{GOALS.find((g) => g.goal === enhance.goal)!.about}. {hub.gearOf.length && hub.watch ? `Goes by the ${hub.gearOf.length} ${hub.gearOf.length === 1 ? "build" : "builds"} you have ticked.` : "Tick some builds on your watchlist first, so it has something to go by."}</small>
+      </div>
       <div class="actions">
         <button class="btn make" disabled={!!hub.busy || build.busy > 0} onclick={() => enhance.make()}><Icon name="star" size={13} /> {hub.ais.length ? `Make another from ${base.name}` : "Make an AI version"}</button>
         {#if hub.enhanced}<button class="btn sm ghost" onclick={() => hub.ask("Look at the open build and suggest the next improvements for its passives, gems and gear. Explain each one before you change anything.")}>Ask the assistant to go further</button>{/if}
@@ -101,6 +106,30 @@
 {/if}
 
 <style>
+  .goal {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .goal small {
+    flex: 1 1 100%;
+    color: var(--fg-3);
+    line-height: 1.5;
+  }
+  .seg {
+    display: inline-flex;
+    border: 1px solid var(--line-1);
+  }
+  .seg button {
+    padding: 3px 10px;
+    border: 0;
+    background: transparent;
+    color: var(--fg-2);
+    font: inherit;
+    cursor: var(--cursor-pointer, pointer);
+  }
   .ai {
     display: flex;
     flex-direction: column;

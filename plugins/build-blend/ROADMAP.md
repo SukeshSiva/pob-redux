@@ -116,7 +116,7 @@ The user's own expectations, and how the app stands against each.
 - [x] History of your character: what changed between readings, in numbers, gear, gems and passives
 - [x] Two builds on one tree, each in its own colour, white where they agree
 - [x] What changed in a world list since it was last read
-- [x] Loot filter tuned to the open plan: one button highlights its uniques and bases, and leaves your own rules alone
+- [x] Loot filter tuned to the open plan: one button highlights its uniques and bases, and leaves your own rules alone. Replaced in 1.3.0 by the item picker
 - [x] Small always-on-top window with the next step and the verdict on the last item you copied
 - [x] Item check from the clipboard: better or worse, why, and how many of the wanted affixes it has
 - [x] Share a watchlist as one link, with names and stars
@@ -175,6 +175,12 @@ Asked for on 1 January 2027.
   An older "Better at level 50" build can be put under any version from its menu
 - [x] The AI screen shows four steps as they run, before and after in bars, and a card with the reason for each change
 - [x] Our own look on every screen, dark and light: `look.css` on top of PoB Redux's
+- [x] Loot filter on Items: every item of every act from every watchlist, ticked one by one or a whole act at once. The picks go
+  on top of the filter you already play with, in a file of their own. Nothing is hidden and no line of yours changes
+- [x] Click any item, on any screen, for its card: stats, what it does for you, trade, try on, loot pick
+- [x] Choose what an AI version goes for: balanced, damage or toughness, by the builds you ticked
+- [x] The watchlist bar on one grid: names left, choices right, every row in line
+- [x] Passive suggestions say when a point has to come from a trial, and put those after the ones you can take now
 - [x] Lua collects sooner, so the same work settles at about 570 MB where it took 735
 - [x] Lighter on the PC: unused memory goes back after a moment of calm
 
@@ -184,7 +190,7 @@ Built and tested outside the game. These need a look while playing:
 
 - Whether the game picks up a changed build file while it runs, or only when the Build Planner is opened again
 - The small window over the game. The game has to run windowed or borderless for it to be seen
-- The loot filter in the game after Save to game
+- The loot filter in the game after Add to my item filter
 - How much memory the page lets go of while the game is in front. It is told to; the effect is not measured yet
 
 ## Not planned

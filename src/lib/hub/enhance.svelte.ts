@@ -11,7 +11,7 @@ export type Kind = "aim" | "support" | "spirit" | "passive";
 /** `gem` and `was` name what came in and what it took the place of, for their pictures. */
 export type Reason = { what: string; why: string; moves: Move[]; kind?: Kind; gem?: string; was?: string };
 /** `skill` is what damage was measured on; `left` is what was tried and not kept. */
-export type Report = { at: number; from: string; total: Move[]; reasons: Reason[]; skill?: string; left?: { what: string; why: string; gem?: string }[]; start?: Numbers; end?: Numbers; /** The character's level when it started from that and not from your version. */ level?: number; stopped?: boolean };
+export type Report = { at: number; from: string; total: Move[]; reasons: Reason[]; skill?: string; left?: { what: string; why: string; gem?: string }[]; start?: Numbers; end?: Numbers; /** The character's level when it started from that and not from your version. */ level?: number; stopped?: boolean; goal?: Goal };
 /** What it does, in order. */
 export const STAGES: { kind: Kind; name: string; about: string }[] = [
   { kind: "aim", name: "Find your main skill", about: "Measures each skill and works on the one that hits hardest" },
@@ -19,7 +19,15 @@ export const STAGES: { kind: Kind; name: string; about: string }[] = [
   { kind: "spirit", name: "Use spare spirit", about: "Tries the auras and buffs your watched builds run" },
   { kind: "passive", name: "Spend spare points", about: "Takes the passives that give the most for each point" },
 ];
+/** What a run is after. Each keeps only changes that help that number. */
+export type Goal = "both" | "damage" | "tough";
+export const GOALS: { goal: Goal; name: string; about: string }[] = [
+  { goal: "both", name: "Balanced", about: "Damage and toughness both count" },
+  { goal: "damage", name: "Damage", about: "Only changes that raise your damage" },
+  { goal: "tough", name: "Toughness", about: "Only changes that make you harder to kill. Your support gems stay as they are" },
+];
 const KEY = "pob-redux:hub-enhanced";
+const GOAL = "pob-redux:hub-enhance-goal";
 const STATS = ["CombinedDPS", "TotalEHP", "Life", "EnergyShield", "Mana", "FireResist", "ColdResist", "LightningResist", "ChaosResist", "EffectiveMovementSpeedMod"];
 
 /** Builds a second version of a plan by trying changes on it and keeping only the ones that measure better. */
@@ -31,6 +39,13 @@ class Enhance {
   kept = $state.raw<Reason[]>([]);
   reports = $state<Record<string, Report>>({});
   private stopped = false;
+  goal = $state<Goal>(GOALS.find((g) => g.goal === localStorage.getItem(GOAL))?.goal ?? "both");
+  setGoal(goal: Goal) {
+    this.goal = goal;
+    localStorage.setItem(GOAL, goal);
+  }
+  /** What a change is worth for the goal, as a share of what the build has. */
+  private value = (g: { damage: number | null; defence: number | null }) => (this.goal === "tough" ? 0 : (g.damage ?? 0)) + (this.goal === "damage" ? 0 : (g.defence ?? 0));
 
   constructor() {
     try {
@@ -91,7 +106,7 @@ class Enhance {
       // From here on, so that looking at another skill does not read as a gain.
       const first = await this.numbers();
       this.enter("support", reasons);
-      await this.supports(skill, reasons, left);
+      if (this.goal !== "tough") await this.supports(skill, reasons, left);
       this.enter("spirit", reasons);
       if (!this.stopped) await this.spirit(reasons, left);
       this.enter("passive", reasons);
@@ -99,7 +114,7 @@ class Enhance {
       const last = await this.numbers();
       await build.save();
       await hub.reloadPlans();
-      this.reports = { ...this.reports, [this.key(made)]: { at: Date.now(), from: base.name, total: moves(first, last), reasons, skill, left, start: first, end: last, level: from === "character" ? hub.character?.level : undefined, stopped: this.stopped } };
+      this.reports = { ...this.reports, [this.key(made)]: { at: Date.now(), from: base.name, total: moves(first, last), reasons, skill, left, start: first, end: last, level: from === "character" ? hub.character?.level : undefined, stopped: this.stopped, goal: this.goal } };
       localStorage.setItem(KEY, JSON.stringify(this.reports));
     } catch (e) {
       hub.problems = [message(e)];
@@ -193,7 +208,7 @@ class Enhance {
       const after = await this.numbers();
       const d = (k: "CombinedDPS" | "TotalEHP") => ((after[k] ?? 0) - (before[k] ?? 0)) / (before[k] || 1);
       const gain = { name: s.name, damage: d("CombinedDPS"), defence: d("TotalEHP"), left: after.spirit };
-      if (after.spirit < 0 || gain.damage + gain.defence < 0.01) {
+      if (after.spirit < 0 || this.value(gain) < 0.01) {
         left.push({ what: s.name, why: spiritLeftOut(gain), gem: s.name });
         await hub.edit(`Took ${s.name} back out`, () => engine.removeSocketGroup(made));
         continue;
@@ -213,12 +228,13 @@ class Enhance {
       if (left <= 0 && ascLeft <= 0) return;
       this.part = 1 - Math.max(0, left + ascLeft) / spare;
       this.step = `Spending spare points (${Math.max(0, left)} left)`;
-      const ranked = await rankNext(model, 24);
-      const pick = ranked.find((p) => p.path.length <= (model.nodes.get(p.id)?.asc ? ascLeft : left) && (p.damage ?? 0) + (p.defence ?? 0) > 0.002);
+      const found = await rankNext(model, 24);
+      const ranked = this.goal === "both" ? found : [...found].sort((a, b) => this.value(b) / b.path.length - this.value(a) / a.path.length);
+      const pick = ranked.find((p) => p.path.length <= (model.nodes.get(p.id)?.asc ? ascLeft : left) && this.value(p) > 0.002);
       if (!pick) return;
       const before = await this.numbers();
       if ((await hub.takePath(`Took ${pick.name}`, pick.path)) === undefined) return;
-      reasons.push({ what: `Took ${pick.name} (${pick.path.length} ${pick.path.length === 1 ? "point" : "points"})`, why: passiveWhy(pick, ranked.slice(ranked.indexOf(pick))), moves: moves(before, await this.numbers()), kind: "passive" });
+      reasons.push({ what: `Took ${pick.name} (${pick.path.length} ${pick.path.length === 1 ? "point" : "points"})`, why: this.goal === "both" ? passiveWhy(pick, ranked.slice(ranked.indexOf(pick))) : `You asked for ${this.goal === "damage" ? "damage" : "toughness"}, and this gives the most of it for each point. ${passiveWhy(pick, [])}`, moves: moves(before, await this.numbers()), kind: "passive" });
       this.kept = [...reasons];
     }
   }

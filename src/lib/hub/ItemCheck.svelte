@@ -5,6 +5,7 @@
   import { check, SAYS } from "./check.svelte";
   import { hub } from "./hub.svelte";
   import Moves from "./Moves.svelte";
+  import { card } from "./card.svelte";
   import { tip } from "./tip.svelte";
 
   const r = $derived(check.last);
@@ -19,7 +20,7 @@
   {:else if r}
     <div class="result">
       <b class={r.verdict}>{SAYS[r.verdict]}</b>
-      <span role="note" onmouseenter={(e) => tip.item(e, r.text, r.slot)} onmouseleave={tip.hide}>{r.name}</span>
+      <button class="link" onclick={() => card.open({ name: r.name.split(",")[0]!, base: null, unique: /Rarity: Unique/i.test(r.text), slot: r.slot, text: r.text })} onmouseenter={(e) => tip.item(e, r.text, r.slot)} onmouseleave={tip.hide}>{r.name}</button>
       <small>{r.slot}{r.of ? `, has ${r.have} of ${r.of} affixes your watchlist goes for` : ""}{r.wanted ? ", on your endgame list" : ""}</small>
       <Moves list={r.moves} most={5} />
       {#if r.needs.length}<small class="warn">Needs {r.needs.join(", ")}</small>{/if}

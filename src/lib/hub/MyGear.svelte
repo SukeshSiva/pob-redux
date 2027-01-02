@@ -8,6 +8,7 @@
   import { canDrop, itemDrag } from "$lib/item-drag.svelte";
   import { bench } from "./bench.svelte";
   import { hub } from "./hub.svelte";
+  import { card } from "./card.svelte";
   import { tip } from "./tip.svelte";
 
   data.use("gear");
@@ -34,7 +35,7 @@
     <div class={["row", { takes: !!drag && canDrop(drag, `gear:${s.slot}`), over: drag?.over === `gear:${s.slot}` && canDrop(drag, drag.over) }]} data-drop-slot={`gear:${s.slot}`}>
       <small>{s.label ?? s.slot}</small>
       {#if item}
-        <span class={["name grab", (item.rarity ?? "").toLowerCase()]} role="note" onpointerdown={(e) => bench.dragItem(e, { name: item.title ?? item.name, base: item.baseName, rarity: item.rarity, slot: s.slot }, (to) => void hub.edit(`Moved ${stripPobText(item.title ?? item.name)}`, () => engine.moveItem(item.id, to, s.slot, false)), () => void hub.edit(`Took off ${stripPobText(item.title ?? item.name)}`, () => engine.equipItem(s.slot, 0)))} onmouseenter={(e) => tip.show(e, () => engine.itemTooltip({ itemId: item.id, slotName: s.slot }))} onmouseleave={tip.hide}>{stripPobText(item.title ?? item.name)}</span>
+        <button class={["link name grab", (item.rarity ?? "").toLowerCase()]} onclick={() => card.open({ name: stripPobText(item.title ?? item.name).split(",")[0]!, base: item.baseName ?? null, unique: item.rarity === "UNIQUE", slot: s.slot, itemId: item.id })} onpointerdown={(e) => bench.dragItem(e, { name: item.title ?? item.name, base: item.baseName, rarity: item.rarity, slot: s.slot }, (to) => void hub.edit(`Moved ${stripPobText(item.title ?? item.name)}`, () => engine.moveItem(item.id, to, s.slot, false)), () => void hub.edit(`Took off ${stripPobText(item.title ?? item.name)}`, () => engine.equipItem(s.slot, 0)))} onmouseenter={(e) => tip.show(e, () => engine.itemTooltip({ itemId: item.id, slotName: s.slot }))} onmouseleave={tip.hide}>{stripPobText(item.title ?? item.name)}</button>
         <button class="x" title="Take off" aria-label={`Take off ${s.slot}`} disabled={build.busy > 0} onclick={() => hub.edit(`Took off ${stripPobText(item.title ?? item.name)}`, () => engine.equipItem(s.slot, 0))}><Icon name="x" size={11} /></button>
       {:else}<span class="dim name">Empty</span>{/if}
       <button class="x" title={`Browse for ${s.label ?? s.slot}`} aria-label={`Browse for ${s.label ?? s.slot}`} onclick={() => bench.browseItems(s.slot)}><Icon name={item ? "arrows-clockwise" : "plus"} size={11} /></button>

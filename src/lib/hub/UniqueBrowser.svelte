@@ -10,6 +10,7 @@
   import { family } from "./sockets";
   import type { MustHave } from "./steps";
   import Moves from "./Moves.svelte";
+  import { card } from "./card.svelte";
   import { tip } from "./tip.svelte";
   import { worth } from "./worth.svelte";
 
@@ -80,7 +81,7 @@
     <div class="tile" role="group" aria-label={short(r)} onpointerdown={(e) => bench.dragItem(e, { name: short(r), base: r.baseName, rarity: r.rarity, slot: slotOf(r) }, (to) => void wear(r, to))}>
       <span class="art"><ItemIcon item={{ game: game.current, name: short(r), baseName: r.baseName, rarity: r.rarity }} fallback="" /></span>
       <div class="text">
-        <b role="note" onmouseenter={(e) => tip.show(e, () => engine.itemTooltip({ db: "unique", name: r.name }))} onmouseleave={tip.hide}>{short(r)}</b>
+        <button class="link name" onclick={() => card.open({ name: short(r), base: r.baseName, unique: true, slot: slotOf(r) })} onmouseenter={(e) => tip.show(e, () => engine.itemTooltip({ db: "unique", name: r.name }))} onmouseleave={tip.hide}>{short(r)}</button>
         <small>{r.baseName} · <span class={{ warn: need(r) > my }}>level {need(r)}</span></small>
         {#if worth.by[short(r)]}<Moves list={worth.by[short(r)]!.moves} most={3} />{/if}
         <ul>{#each r.mods.slice(0, 3) as m, i (i)}<li>{m}</li>{/each}</ul>
@@ -148,7 +149,7 @@
     flex-direction: column;
     min-width: 0;
   }
-  b {
+  .name {
     align-self: flex-start;
     color: var(--c-unique);
   }

@@ -37,6 +37,8 @@ Almost everything is in two folders, so that merging PoB Redux stays easy.
 | `why.ts`, `Why.svelte` | The reason behind each suggestion, in words |
 | `order.ts` | Your own order of skills |
 | `versions.ts`, `AiVersions.svelte` | AI versions under the version they came from, and the screen that makes and explains them |
+| `loot.ts`, `picks.svelte.ts`, `LootPicker.svelte`, `native/src/loot.rs` | Items to highlight when they drop, and the filter file they go into |
+| `card.svelte.ts`, `ItemCard.svelte` | The card that opens on a click on any item |
 | `look.css` | Our look, on top of `src/app.css` |
 | `fight.ts`, `Fight.svelte`, `BuildNotes.svelte` | What the numbers assume, and notes |
 | `sockets.ts`, `steps.ts`, `levels.ts` | Rules: support sockets, a build at a level, how builds are averaged |
@@ -47,7 +49,6 @@ Almost everything is in two folders, so that merging PoB Redux stays easy.
 | `worth.svelte.ts` | What an item would do for the open build, tried one at a time |
 | `check.svelte.ts`, `ItemCheck.svelte` | The verdict on an item copied in the game |
 | `targets.ts`, `shop.ts`, `prices.svelte.ts` | Affixes to aim for, trade searches, the cheapest listing |
-| `filter.ts` | The plan's items in the loot filter |
 | `share.ts` | A watchlist as one link |
 | `NextPublisher.svelte`, `NextWindow.svelte`, `todo.ts` | The small window: the main window writes what is next, the small one shows it |
 | `sites.svelte.ts` | Websites as tabs |

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { card } from "./card.svelte";
   import Icon from "$lib/components/Icon.svelte";
   import { formatDate, formatNumber } from "$lib/i18n/format";
   import { stripPobText } from "$lib/pobtext";
@@ -110,7 +111,7 @@
     {:else if build.view === "items"}
       <section>
         <h4>Gear</h4>
-        {#each c.items as i (i.slot)}<div class="item"><small>{i.slot}</small><span class={i.rarity.toLowerCase()}>{i.name.split(",")[0]}</span></div>{/each}
+        {#each c.items as i (i.slot)}<div class="item"><small>{i.slot}</small><button class={["link", i.rarity.toLowerCase()]} onclick={() => card.open({ name: stripPobText(i.name).split(",")[0]!, base: i.base || null, unique: /UNIQUE|RELIC/.test(i.rarity), slot: i.slot, text: i.text })}>{i.name.split(",")[0]}</button></div>{/each}
       </section>
     {:else}
       <p class="dim">{c.nodes.length} passives taken in the game.</p>

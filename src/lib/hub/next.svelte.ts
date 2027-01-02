@@ -5,7 +5,7 @@ import { hub } from "./hub.svelte";
 import { steps } from "./plan";
 import type { Gain } from "./types";
 
-export type NextPick = { id: number; name: string; stats: string[]; path: number[]; builds: number; total: number; heat: number | undefined; damage: number | null; defence: number | null; worth: number };
+export type NextPick = { id: number; name: string; stats: string[]; path: number[]; builds: number; total: number; heat: number | undefined; damage: number | null; defence: number | null; worth: number; /** Paid with ascendancy points, which only the trials give. */ asc: boolean; /** An ascendancy passive with no such point to spend. */ later: boolean };
 
 /** What a point spent this way is worth: measured gain first, then how many builds agree. */
 export const worthOf = (g: Gain | undefined, share: number, length: number) => (Math.min(g?.damage ?? 0, 1) + Math.min(g?.defence ?? 0, 1) * 0.7 + share * 0.05) / length;
@@ -24,9 +24,9 @@ export async function rankNext(model: TreeModel, limit = 8): Promise<NextPick[]>
     .map((s) => {
       const n = model.nodes.get(s.target)!;
       const g = gains.get(s.target);
-      return { id: s.target, name: n.name, stats: n.stats, path: s.path, builds: hub.nodeCounts.get(s.target) ?? 0, total, heat: hub.shares?.get(s.target), damage: g?.damage ?? null, defence: g?.defence ?? null, worth: worthOf(g, s.share, s.path.length) };
+      return { id: s.target, name: n.name, stats: n.stats, path: s.path, builds: hub.nodeCounts.get(s.target) ?? 0, total, heat: hub.shares?.get(s.target), damage: g?.damage ?? null, defence: g?.defence ?? null, worth: worthOf(g, s.share, s.path.length), asc: !!n.asc, later: !!n.asc && (hub.spare?.ascendancy ?? 0) <= 0 };
     })
-    .sort((a, b) => b.worth - a.worth)
+    .sort((a, b) => Number(a.later) - Number(b.later) || b.worth - a.worth)
     .slice(0, limit);
 }
 
@@ -38,7 +38,7 @@ class Next {
   private done = "";
 
   async load() {
-    const key = `${build.info?.generation}:${build.rev}:${hub.level}:${hub.onTree.map((s) => `${s.id}*${s.rank}`).join()}`;
+    const key = `${build.info?.generation}:${build.rev}:${(hub.spare?.ascendancy ?? 0) > 0}:${hub.level}:${hub.onTree.map((s) => `${s.id}*${s.rank}`).join()}`;
     if (key === this.done || !build.tree) return;
     this.done = key;
     const seq = ++this.seq;

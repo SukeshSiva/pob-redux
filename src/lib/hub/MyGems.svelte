@@ -298,13 +298,16 @@
   }
   .name {
     display: -webkit-box;
-    max-width: 100%;
+    /* Long single words such as Momentum may use the gap between two sockets. */
+    max-width: calc(100% + 10px);
     overflow: hidden;
     color: var(--fg-1);
-    font-size: 12px;
+    font-size: 11.5px;
     line-height: 1.2;
     text-align: center;
-    overflow-wrap: anywhere;
+    margin: 0 -5px;
+    letter-spacing: -0.02em;
+    overflow-wrap: break-word;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
